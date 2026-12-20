@@ -1,0 +1,2 @@
+﻿image,status,rows,cols,correct,total,accuracy_pct,words_found,uncertain,elapsed_ms
+example_16.png,read,16,16,254,256,99.22,QUARTZ ORBIT BRIDGE LANTERN FOREST WAVES NOVA SPIRAL,,802.35

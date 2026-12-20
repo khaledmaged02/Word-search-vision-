@@ -1,0 +1,9 @@
+﻿shot,grid,before_grid,after_grid,before_letters,after_letters,total,before_found,after_found,present,false_paths,missed,reader
+012335,10x10,1,1,91,99,100,6,7,8,0,CORNER,gray
+012349,8x8,1,1,60,63,64,4,5,5,0,,blurred
+012420,10x10,1,1,96,100,100,7,8,8,0,,combined
+012437,8x8,1,1,63,64,64,4,5,5,0,,blurred
+012502,8x8,0,1,0,64,64,0,5,5,0,,blurred
+012511,10x10,1,1,68,93,100,2,6,8,0,PIXEL VISION,gray
+013120,10x10,0,1,0,86,100,0,7,8,0,CORNER,gray
+013228,8x8,0,1,0,64,64,0,5,5,0,,blurred

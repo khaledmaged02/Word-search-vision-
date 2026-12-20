@@ -1,0 +1,15 @@
+﻿case,detected,expected_cells,correct,exact,tentative,wrong_exact,wrong_tentative,missing,selection
+render,True,256,254,8,0,0,0,,local@453 16x16
+perspective,True,256,247,8,0,0,0,,local@640 16x16
+dimmer,True,256,247,8,0,0,0,,local@640 16x16
+uneven,True,256,249,8,0,0,0,,local@640 16x16
+motion_5,True,256,243,8,0,0,0,,local@640 16x16
+motion_11,True,256,13,0,0,0,0,BRIDGE FOREST LANTERN NOVA ORBIT QUARTZ SPIRAL WAVES,local@640 16x16
+motion_19,False,256,0,0,0,0,0,BRIDGE FOREST LANTERN NOVA ORBIT QUARTZ SPIRAL WAVES,
+angle0_scale0.7,True,256,228,7,1,0,0,,local@640 16x16
+angle15_scale0.95,True,256,245,8,0,0,0,,local@640 16x16
+angle-25_scale0.85,True,256,245,8,0,0,0,,local@640 16x16
+angle44_scale0.8,True,256,248,8,0,0,0,,local@640 16x16
+angle46_scale0.8,True,256,247,8,0,0,0,,local@640 16x16
+framed_text,False,0,0,0,0,0,0,,
+plain_surface,False,0,0,0,0,0,0,,

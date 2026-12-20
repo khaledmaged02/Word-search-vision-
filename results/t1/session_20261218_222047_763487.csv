@@ -1,0 +1,2 @@
+﻿image,status,rows,cols,correct,total,accuracy_pct,words_found,uncertain,elapsed_ms
+example_1.png,read,10,10,100,100,100.0,CAMERA PIXEL KERNEL FILTER CORNER VISION MATRIX EDGE,,687.15

@@ -1,0 +1,2 @@
+﻿image,status,rows,cols,correct,total,accuracy_pct,words_found,elapsed_ms
+example_2.jpg,read,12,12,143,144,99.31,CAMERA PIXEL KERNEL FILTER VISION MATRIX EDGE,343.16

@@ -1,0 +1,6 @@
+﻿case,word,present,row,col,direction,first,second,gap,gap_le_005,path
+example_2,CORNER,1,4,10,S,M,N,0.0015,1,"1,10 2,10 3,10 4,10 5,10 6,10"
+example_2,SIP,0,10,6,N,J,S,0.010488,1,"10,6 9,6 8,6"
+example_2,DIG,0,10,9,SW,O,G,0.04807,1,"8,11 9,10 10,9"
+example_2,FIT,0,9,6,SE,I,T,0.041043,1,"7,4 8,5 9,6"
+example_2,LED,0,6,9,SW,O,D,0.04107,1,"4,11 5,10 6,9"

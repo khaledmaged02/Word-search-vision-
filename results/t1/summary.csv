@@ -1,0 +1,16 @@
+﻿case,method,trials,correct,total,accuracy_pct,median_ms,psnr_db,ink_f1
+clean,raw,1,64,64,100.0,,inf,
+gaussian_noise,raw,3,190,192,98.96,,19.795,
+gaussian_noise,gaussian,3,192,192,100.0,0.1234,22.88,
+gaussian_noise,median,3,192,192,100.0,0.9397,26.334,
+gaussian_noise,bilateral,3,190,192,98.96,0.7799,23.498,
+salt_pepper,raw,3,187,192,97.4,,13.249,
+salt_pepper,gaussian,3,192,192,100.0,0.1225,21.224,
+salt_pepper,median,3,192,192,100.0,0.9635,29.089,
+salt_pepper,bilateral,3,189,192,98.44,0.8095,13.297,
+shadow,raw,1,64,64,100.0,,7.599,
+shadow,otsu,1,42,64,65.62,0.3631,,0.4277
+shadow,adaptive,1,64,64,100.0,3.5756,,0.9727
+motion,blur_5,1,64,64,100.0,0.3668,26.908,
+motion,blur_11,1,64,64,100.0,0.7755,20.354,
+motion,blur_19,1,42,64,65.62,0.9364,16.282,

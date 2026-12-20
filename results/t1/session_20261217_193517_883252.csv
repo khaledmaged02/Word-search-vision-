@@ -1,0 +1,6 @@
+﻿image,status,rows,cols,correct,total,accuracy_pct,words_found,elapsed_ms
+20261217_193949_801438.png,wrong_size,10,10,0,144,0.0,,130.28
+20261217_193953_158928.png,wrong_size,10,10,0,144,0.0,,193.55
+20261217_194129_933507.png,wrong_size,10,10,0,144,0.0,,159.04
+20261217_194237_174281.png,wrong_size,10,10,0,144,0.0,,228.14
+20261217_194529_619857.png,wrong_size,10,10,0,144,0.0,,171.92

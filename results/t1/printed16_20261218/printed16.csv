@@ -1,0 +1,3 @@
+﻿file,pixels_sha256,rows,cols,correct,total,present,exact,uncertain_correct,wrong,missed,grid_ms,read_search_ms
+20261218_211639_328919.png,013f2766676ff65dfb87fab467740803600529d026e42b96f85b4e5ec6a1badc,16,16,239,256,8,6,1,0,NOVA,1168.96,349.25
+20261218_211900_361230.png,2d9f61eaab70e5ebdd9bc4dc7f54938b714c86fc96ef656a311f93862cb65fa1,16,16,252,256,8,8,0,0,,1243.52,277.04

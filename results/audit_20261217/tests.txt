@@ -1,0 +1,38 @@
+test_full_size_retry_only_after_both_maps_fail (test_grid_camera.GridCameraTests.test_full_size_retry_only_after_both_maps_fail) ... ok
+test_phone_outline_is_not_the_grid (test_grid_camera.GridCameraTests.test_phone_outline_is_not_the_grid) ... ok
+test_real_camera_pixels_and_r_key (test_grid_camera.GridCameraTests.test_real_camera_pixels_and_r_key) ... ok
+test_reject_empty_phone_text_and_sparse_marks (test_grid_camera.GridCameraTests.test_reject_empty_phone_text_and_sparse_marks) ... ok
+test_camera_failure (test_input.SourceTests.test_camera_failure) ... ok
+test_camera_settings_and_close (test_input.SourceTests.test_camera_settings_and_close) ... ok
+test_empty_folder (test_input.SourceTests.test_empty_folder) ... ok
+test_end_of_video (test_input.SourceTests.test_end_of_video) ... ok
+test_folder_order_mock_decoder (test_input.SourceTests.test_folder_order_mock_decoder) ... ok
+test_real_opencv_downscale (test_input.SourceTests.test_real_opencv_downscale) ... ok
+test_real_opencv_image (test_input.SourceTests.test_real_opencv_image) ... ok
+test_comparison_keys_and_no_automatic_save (test_preprocessing.TestPreprocessing.test_comparison_keys_and_no_automatic_save) ... ok
+test_filters_and_thresholds (test_preprocessing.TestPreprocessing.test_filters_and_thresholds) ... ok
+test_noise_and_metrics (test_preprocessing.TestPreprocessing.test_noise_and_metrics) ... ok
+test_raw_snapshots_and_local_scoring (test_preprocessing.TestPreprocessing.test_raw_snapshots_and_local_scoring) ... ok
+test_rounding_and_mapping (test_preprocessing.TestPreprocessing.test_rounding_and_mapping) ... ok
+test_bad_boards (test_search.GridTests.test_bad_boards) ... ok
+test_bad_dimensions (test_search.GridTests.test_bad_dimensions) ... ok
+test_corner_edge_center (test_search.GridTests.test_corner_edge_center) ... ok
+test_demo_paths (test_search.GridTests.test_demo_paths) ... ok
+test_eight_directions (test_search.GridTests.test_eight_directions) ... ok
+test_invalid_lists (test_search.GridTests.test_invalid_lists) ... ok
+test_no_bending_or_wraparound (test_search.GridTests.test_no_bending_or_wraparound) ... ok
+test_one_letter (test_search.GridTests.test_one_letter) ... ok
+test_repeated_word_and_palindrome (test_search.GridTests.test_repeated_word_and_palindrome) ... ok
+test_words_bom_blank_lines_repeats (test_search.GridTests.test_words_bom_blank_lines_repeats) ... ok
+test_absence_does_not_change_pixels (test_still.StillTests.test_absence_does_not_change_pixels) ... ok
+test_different_board (test_still.StillTests.test_different_board) ... ok
+test_four_rotations_and_reprojection (test_still.StillTests.test_four_rotations_and_reprojection) ... ok
+test_freeze_and_resume_on_video (test_still.StillTests.test_freeze_and_resume_on_video) ... ok
+test_no_grid_in_plain_rectangle (test_still.StillTests.test_no_grid_in_plain_rectangle) ... ok
+test_perspective_and_search (test_still.StillTests.test_perspective_and_search) ... ok
+test_photo_input_preserved (test_still.StillTests.test_photo_input_preserved) ... ok
+
+----------------------------------------------------------------------
+Ran 33 tests in 4.281s
+
+OK

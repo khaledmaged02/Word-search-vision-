@@ -1,0 +1,45 @@
+﻿test,value,size,detected,cells,correct,present,exact,tentative,wrong,missed,reader,detection,ms
+cell_px,8,8,0,64,0,5,0,0,0,CAMERA CODE LEVEL OPENCV PIXEL,,,23.13
+cell_px,10,8,0,64,0,5,0,0,0,CAMERA CODE LEVEL OPENCV PIXEL,,,22.04
+cell_px,12,8,0,64,0,5,0,0,0,CAMERA CODE LEVEL OPENCV PIXEL,,,21.09
+cell_px,14,8,0,64,0,5,0,0,0,CAMERA CODE LEVEL OPENCV PIXEL,,,38.63
+cell_px,16,8,0,64,0,5,0,0,0,CAMERA CODE LEVEL OPENCV PIXEL,,,74.33
+cell_px,18,8,0,64,0,5,0,0,0,CAMERA CODE LEVEL OPENCV PIXEL,,,94.77
+cell_px,20,8,0,64,0,5,0,0,0,CAMERA CODE LEVEL OPENCV PIXEL,,,121.04
+cell_px,22,8,1,64,64,5,5,0,0,,components,local@640 8x8,105.41
+cell_px,24,8,1,64,64,5,5,0,0,,components,local@640 8x8,116.81
+cell_px,26,8,1,64,64,5,5,0,0,,blurred,local@640 8x8,110.52
+cell_px,28,8,1,64,64,5,5,0,0,,components,local@640 8x8,91.03
+cell_px,30,8,1,64,64,5,5,0,0,,components,local@640 8x8,98.74
+cell_px,32,8,1,64,64,5,5,0,0,,components,local@640 8x8,106.99
+cell_px,34,8,1,64,64,5,5,0,0,,components,local@640 8x8,108.28
+cell_px,36,8,1,64,64,5,5,0,0,,components,local@640 8x8,125.93
+cell_px,38,8,1,64,64,5,5,0,0,,components,local@640 8x8,120.99
+cell_px,40,8,1,64,64,5,5,0,0,,components,local@640 8x8,123.33
+yaw_deg,0,8,1,64,64,5,5,0,0,,components,local@640 8x8,136.24
+yaw_deg,5,8,1,64,64,5,5,0,0,,components,local@640 8x8,105.79
+yaw_deg,10,8,1,64,64,5,5,0,0,,components,local@640 8x8,108.54
+yaw_deg,15,8,1,64,64,5,5,0,0,,components,local@640 8x8,106.05
+yaw_deg,20,8,1,64,64,5,5,0,0,,components,local@640 8x8,105.17
+yaw_deg,25,8,1,64,64,5,5,0,0,,components,local@640 8x8,106.42
+yaw_deg,30,8,1,64,64,5,5,0,0,,components,local@640 8x8,116.83
+yaw_deg,35,8,1,64,64,5,5,0,0,,components,local@640 8x8,108.68
+yaw_deg,40,8,1,64,64,5,5,0,0,,components,local@640 8x8,122.64
+yaw_deg,45,8,1,64,64,5,5,0,0,,components,local@640 8x8,96.38
+yaw_deg,50,8,1,64,64,5,5,0,0,,components,local@640 8x8,101.27
+yaw_deg,55,8,1,64,64,5,5,0,0,,components,local@640 8x8,101.97
+yaw_deg,60,8,1,64,64,5,5,0,0,,components,local@640 8x8,124.01
+yaw_deg,65,8,1,64,64,5,5,0,0,,components,local@640 8x8,110.43
+yaw_deg,70,8,1,64,62,5,5,0,0,,components,local@640 8x8,131.18
+yaw_deg,75,8,1,64,61,5,4,0,0,CAMERA,components,local@640 8x8,366.44
+yaw_deg,80,8,0,64,0,5,0,0,0,CAMERA CODE LEVEL OPENCV PIXEL,,,61.19
+rotation_deg,0,8,1,64,64,5,5,0,0,,components,local@640 8x8,129.82
+rotation_deg,30,8,1,64,64,5,5,0,0,,components,local@640 8x8,101.25
+rotation_deg,45,8,1,64,64,5,5,0,0,,components,local@640 8x8,91.68
+rotation_deg,70,8,1,64,64,5,5,0,0,,components,local@640 8x8,103.9
+rotation_deg,90,8,1,64,64,5,5,0,0,,components,local@640 8x8,92.11
+rotation_deg,130,8,1,64,64,5,5,0,0,,components,local@640 8x8,89.12
+rotation_deg,180,8,1,64,64,5,5,0,0,,components,local@640 8x8,130.85
+rotation_deg,240,8,1,64,64,5,5,0,0,,components,local@640 8x8,106.87
+rotation_deg,270,8,1,64,64,5,5,0,0,,components,local@640 8x8,109.71
+rotation_deg,315,8,1,64,64,5,5,0,0,,components,local@640 8x8,115.69
