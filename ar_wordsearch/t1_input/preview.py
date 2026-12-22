@@ -5,7 +5,8 @@ from statistics import median
 from time import perf_counter
 
 from .preprocess import prepare, four_views
-from .source import VideoSource
+from .source import LatestCamera, VideoSource
+from .metrics import Measurement
 
 WINDOW = "AR Word Search"
 
@@ -83,7 +84,13 @@ def preview(source, debug=False, words=None, *, save_dir=Path("snapshots"), mirr
     from ..t5_overlay.draw import word_bar
 
     stream = VideoSource(source, cv)
+    previous_threads = cv.getNumThreads()
+    cv.setNumThreads(min(2, max(previous_threads, 1)))
     folder = stream.files is not None
+    camera = LatestCamera(stream) if stream.camera is True else None
+    source_fps = stream.capture.get(cv.CAP_PROP_FPS) if not folder and camera is None else 0
+    period = 1/source_fps if isinstance(source_fps, (float, int)) and 1 <= source_fps <= 240 else 0.
+    sequence = 0
     samples = []
     previous = None
     paused = False
@@ -91,39 +98,58 @@ def preview(source, debug=False, words=None, *, save_dir=Path("snapshots"), mirr
     status = ""
     saved = 0
     tracking = bool(words) and not folder
-    live = LiveSolver(words)
+    live = LiveSolver(words, background=not folder)
     solution = None
-    solution_label = ""
+    measurement = None
+    read_ms = prep_ms = 0.
     try:
         while True:
+            shown_new = False
+            dropped = 0
+            started = perf_counter()
+            next_frame = None
             if not paused:
-                begin = perf_counter()
-                next_frame = stream.read()
+                if camera is not None:
+                    item = camera.next(sequence, 3. if frame is None else .04)
+                    if item is not None:
+                        index, next_frame, read_ms, captured = item
+                        dropped = max(0, index-sequence-1) if sequence else 0
+                        sequence = index
+                    elif frame is None:
+                        raise ValueError("Camera opened but did not return a frame.")
+                else:
+                    next_frame = stream.read()
+                    captured = perf_counter()
+                    read_ms = (captured-started)*1000
+                    if next_frame is None:
+                        if frame is None:
+                            raise ValueError("No readable frames.")
+                        break
+
+            if next_frame is not None:
                 received = perf_counter()
-                if next_frame is None:
-                    if frame is None:
-                        raise ValueError("No readable frames.")
-                    break
                 frame = cv.flip(next_frame, 1) if mirror else next_frame
                 frozen = None
                 status = ""
                 gray, scale = prepare(frame, cv)
-                prepared = perf_counter()
+                prep_ms = (perf_counter()-received)*1000
                 solution = None
+                detections = live.detections
                 if tracking:
                     frozen = live.update(frame, gray, scale)
                     solution = live.solution
                     status = live.notice
+                detections = live.detections-detections
                 ready = perf_counter()
-                read_ms = (received - begin) * 1000
-                prep_ms = (prepared - received) * 1000
                 if previous is not None and not folder and ready > previous:
-                    samples.append(1.0 / (ready - previous))
+                    samples.append(1.0 / (ready-previous))
                 previous = ready
                 paused = folder
+                shown_new = True
+
             start_display = perf_counter()
             screen = display_frame(frame, gray, frozen, debug, cv)
-            display_ms = (perf_counter() - start_display) * 1000
+            display_ms = (perf_counter()-start_display)*1000
             fps = f"{median(samples[-30:]):.1f}" if samples and not paused else "--"
             h, w = frame.shape[:2]
             source_size = f"{w}x{h}"
@@ -138,6 +164,8 @@ def preview(source, debug=False, words=None, *, save_dir=Path("snapshots"), mirr
                      f"prep {prep_ms:.1f} {stages} view {display_ms:.1f} ms | saved {saved}")
             action = "N next" if folder else "P pause   T tracking on/off   X reset"
             guide = f"{action}   D debug   R solve still   S save   M mirror   Q quit"
+            if not folder and tracking and not paused:
+                guide += "   V end measurement" if measurement is not None else "   V measure"
             annotate(screen, label, guide, cv)
             if solution is not None:
                 word_bar(screen, solution)
@@ -145,12 +173,24 @@ def preview(source, debug=False, words=None, *, save_dir=Path("snapshots"), mirr
                 cv.putText(screen, status, (10, 61), cv.FONT_HERSHEY_SIMPLEX, .5,
                            (180, 214, 249), 1, cv.LINE_AA)
             cv.imshow(WINDOW, screen)
-            key = cv.waitKey(35 if paused else 1) & 0xFF
+            shown = perf_counter()
+            if measurement is not None and shown_new:
+                measurement.add(shown, captured, frame, state, read_ms, prep_ms,
+                                (shown-start_display)*1000, live.timings, detections, dropped)
+            delay = 35 if paused else max(1, round((period-(shown-started))*1000))
+            key = cv.waitKey(delay) & 0xFF
             if 65 <= key <= 90:
                 key += 32
             if key in (27, ord("q")) or cv.getWindowProperty(WINDOW, cv.WND_PROP_VISIBLE) < 1:
                 break
-            if key == ord("s"):
+            if measurement is not None and key in map(ord, "vtprxmsd"):
+                measurement.save()
+                measurement = None
+                if key == ord("v"):
+                    continue
+            if key == ord("v") and tracking and not paused:
+                measurement = Measurement()
+            elif key == ord("s"):
                 snapshot(frame, cv, save_dir)
                 saved += 1
                 previous = None
@@ -158,9 +198,8 @@ def preview(source, debug=False, words=None, *, save_dir=Path("snapshots"), mirr
                 paused, debug, previous = True, False, None
                 tracking = False
                 live.reset()
-                solution, solution_label = read_frame(frame, words)
+                solution, status = read_frame(frame, words)
                 frozen = None if solution is None else solution.render(frame)
-                status = solution_label
             elif key == ord("t") and words and not folder:
                 tracking = not tracking
                 live.reset()
@@ -189,8 +228,15 @@ def preview(source, debug=False, words=None, *, save_dir=Path("snapshots"), mirr
                     tracking = bool(words)
                     live.reset()
     finally:
-        stream.close()
+        if camera is not None:
+            camera.close()
+        else:
+            stream.close()
         cv.destroyAllWindows()
+        live.close()
+        cv.setNumThreads(previous_threads)
+        if measurement is not None:
+            measurement.save()
         if samples:
             print(f"Full detections {live.detections} | Reading bursts {live.read_count}")
             print(f"Preview | median FPS: {median(samples):.2f}")

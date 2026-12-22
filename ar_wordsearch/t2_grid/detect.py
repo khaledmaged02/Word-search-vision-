@@ -6,7 +6,8 @@ import numpy as np
 
 from ..t1_input.preprocess import binarize, local_ink, prepare
 from .candidates import broken_borders, candidates
-from .curvature import PageCurve, estimate_curve, recover_curve, rectify, regular_lattice
+from .curvature import (PageCurve, component_centers, estimate_curve,
+                        recover_curve, rectify, regular_lattice)
 
 SIZE = 640
 SQUARE = np.float32([[0, 0], [SIZE-1, 0], [SIZE-1, SIZE-1], [0, SIZE-1]])
@@ -169,7 +170,13 @@ def detect(frame, *, diagnostics=None):
             # overlapping ink bands. Fit geometry from the ink positions.
             curve = None
             if layout is None or layout[2] > .045:
-                curve = estimate_curve(gray, layout[:2] if layout is not None else None)
+                ink_centers = component_centers(local_ink(gray, layout=True))
+                curve = estimate_curve(gray, layout[:2] if layout is not None else None,
+                                       components=ink_centers)
+                if layout is None and curve is None and .88*14**2 <= len(ink_centers) <= 1.15*16**2:
+                    # Dense rows can merge in the ink projection at an angle.
+                    # Accept a period only if the independent 2-D fit supports it.
+                    curve = regular_lattice(gray, points=ink_centers)
             if curve is not None:
                 layout = curve.rows, curve.cols, 2 * curve.error
             if layout is None:

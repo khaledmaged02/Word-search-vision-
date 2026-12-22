@@ -47,16 +47,34 @@ def make_layer(board, matches, focus=None, *, plane_size=(640, 640),
     return ink
 
 
-def apply_layer(frame, ink, inverse, hidden=None):
+def apply_layer(frame, ink, inverse, hidden=None, *, occlusion=None):
+    height, width = ink.shape[:2]
+    plane = np.float32([[[0, 0], [width-1, 0], [width-1, height-1], [0, height-1]]])
+    corners = cv.perspectiveTransform(plane, inverse)
+    x, y, w, h = cv.boundingRect(corners)
+    left, top = max(x-2, 0), max(y-2, 0)
+    right, bottom = min(x+w+2, frame.shape[1]), min(y+h+2, frame.shape[0])
+    if right <= left or bottom <= top:
+        return frame
+    size = right-left, bottom-top
+    translate = np.float64([[1, 0, -left], [0, 1, -top], [0, 0, 1]])
+    local = translate @ inverse
     if hidden is not None and hidden.any():
         ink = ink.copy()
-        mask = cv.resize(hidden.astype(np.uint8), ink.shape[1::-1], interpolation=cv.INTER_NEAREST)
+        mask = cv.resize(hidden.astype(np.uint8), (width, height), interpolation=cv.INTER_NEAREST)
         ink[mask != 0] = 255
-    warped = cv.warpPerspective(ink, inverse, (frame.shape[1], frame.shape[0]),
-                                borderValue=(255, 255, 255))
-    # Multiply the tint into the page to keep dark letters legible.
-    tinted = cv.multiply(frame, warped, scale=1/255)
-    return cv.addWeighted(frame, .30, tinted, .70, 0)
+    warped = cv.warpPerspective(ink, local, size, borderValue=(255, 255, 255))
+    if occlusion is not None:
+        mask_h, mask_w = occlusion.shape
+        scale = np.diag([width/mask_w, height/mask_h, 1.])
+        covered = cv.warpPerspective(occlusion, local @ scale, size, flags=cv.INTER_NEAREST)
+        warped[covered != 0] = 255
+    # Blend only the bounding rectangle of the sheet.
+    original = frame[top:bottom, left:right]
+    tinted = cv.multiply(original, warped, scale=1/255)
+    result = frame.copy()
+    result[top:bottom, left:right] = cv.addWeighted(original, .30, tinted, .70, 0)
+    return result
 
 
 def project(frame, board, matches, inverse, focus=None, *, plane_size=(640, 640),

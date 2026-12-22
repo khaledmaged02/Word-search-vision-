@@ -1,5 +1,7 @@
 """Keep the full frame for reading letters. Only detection uses the smaller copy."""
 from pathlib import Path
+from threading import Condition, Event, Thread
+from time import perf_counter
 
 
 class VideoSource:
@@ -50,3 +52,48 @@ class VideoSource:
     def close(self):
         if self.capture is not None:
             self.capture.release()
+
+
+class LatestCamera:
+    """One capture thread, one frame slot. Old frames never accumulate."""
+    def __init__(self, source):
+        self.source = source
+        self.condition = Condition()
+        self.stopped = Event()
+        self.latest = None
+        self.failure = None
+        self.thread = Thread(target=self._capture, name="camera", daemon=True)
+        self.thread.start()
+
+    def _capture(self):
+        index = 0
+        try:
+            while not self.stopped.is_set():
+                started = perf_counter()
+                frame = self.source.read()
+                received = perf_counter()
+                index += 1
+                item = index, frame, (received-started)*1000, received
+                with self.condition:
+                    self.latest = item
+                    self.condition.notify()
+        except Exception as error:
+            with self.condition:
+                self.failure = error
+                self.condition.notify()
+        finally:
+            self.source.close()
+
+    def next(self, after, timeout):
+        with self.condition:
+            ok = self.condition.wait_for(
+                lambda: self.failure is not None or
+                (self.latest is not None and self.latest[0] != after), timeout)
+            if self.failure is not None:
+                raise self.failure
+            return self.latest if ok else None
+
+    def close(self):
+        self.stopped.set()
+        # The reader owns VideoCapture even if a driver takes time to return.
+        self.thread.join(timeout=1.)

@@ -76,10 +76,11 @@ def _omits_outer_line(points, centers, size):
     return False
 
 
-def estimate_curve(gray, expected=None):
+def estimate_curve(gray, expected=None, *, components=None):
     """Reject underconstrained, sparse or irregular arrangements."""
     height, width = gray.shape
-    components = component_centers(local_ink(gray, layout=True))
+    if components is None:
+        components = component_centers(local_ink(gray, layout=True))
     # A broken frame can leave a row of small blobs against the crop edge.
     points = components[(components.min(axis=1) > 10)
                         & (components.max(axis=1) < min(gray.shape)-11)]
@@ -140,7 +141,7 @@ def estimate_curve(gray, expected=None):
     return PageCurve(rows, cols, coeff, centers.astype(np.float32), float(errors[keep].mean()))
 
 
-def _axis_seeds(points, axis):
+def _axis_seeds(points, axis, known_count=None):
     """Rank possible counts using gently bowed, near-uniform grid lines."""
     along, across = points[:, axis], points[:, 1-axis]
     middle, cross, shift, stretch = np.meshgrid(
@@ -155,7 +156,8 @@ def _axis_seeds(points, axis):
     for _ in range(3):
         uniform = (along - shift - bend * (1 - uniform**2)) / (1 + stretch)
     ranked = []
-    for count in range(8, 17):
+    counts_to_try = (known_count,) if known_count is not None else range(8, 17)
+    for count in counts_to_try:
         indices = np.rint((uniform + 1) * count / 2 - .5).astype(int).clip(0, count - 1)
         center = (indices + .5) * 2 / count - 1
         predicted = center * (1 + stretch) + shift + bend * (1 - center**2)
@@ -180,8 +182,9 @@ def _fit_lattice(points, size, rows, cols, assignments):
     predicted = targets
     for tolerance in (np.inf, .23, .16, .13):
         if np.isfinite(tolerance):
-            distances = np.linalg.norm((predicted - points[:, None]) / pitch, axis=2)
-            assignments = distances.argmin(axis=1)
+            dx = (predicted[None,:,0] - points[:,None,0]) / pitch[0]
+            dy = (predicted[None,:,1] - points[:,None,1]) / pitch[1]
+            assignments = (dx*dx + dy*dy).argmin(axis=1)
         residuals = np.linalg.norm((predicted[assignments] - points) / pitch, axis=1)
         nearest = np.argsort(residuals, kind="stable")
         _, unique = np.unique(assignments[nearest], return_index=True)
@@ -208,10 +211,11 @@ def _fit_lattice(points, size, rows, cols, assignments):
     return len(keep), PageCurve(rows, cols, coeff, centers, residual)
 
 
-def regular_lattice(gray):
+def regular_lattice(gray, *, points=None):
     """Use the dominant projection periods to seed a nearly regular lattice."""
     size = gray.shape[0]
-    points = component_centers(local_ink(gray, layout=True))
+    if points is None:
+        points = component_centers(local_ink(gray, layout=True))
     if len(points) < 56:
         return None
     periods = np.arange(8, 17)
@@ -247,10 +251,11 @@ def recover_curve(full, transform, size, expected=None):
             continue
         normalized = (points + .5) * 2 / size - 1
         fits = []
-        for _, cols, x in _axis_seeds(normalized, 0):
-            for _, rows, y in _axis_seeds(normalized, 1):
-                if expected is not None and (rows, cols) != expected:
-                    continue
+        rows_hint, cols_hint = expected or (None, None)
+        columns = _axis_seeds(normalized, 0, cols_hint)
+        lines = _axis_seeds(normalized, 1, rows_hint)
+        for _, cols, x in columns:
+            for _, rows, y in lines:
                 if len(points) >= .88 * rows * cols:
                     fit = _fit_lattice(points, size, rows, cols, x + cols*y)
                     if fit is not None:

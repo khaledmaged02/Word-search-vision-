@@ -56,14 +56,16 @@ class Solution:
     def layer(self):
         return self._layer(None)
 
-    def render(self, frame, focus=None, *, motion=None, hidden=None):
+    def render(self, frame, focus=None, *, motion=None, hidden=None, occlusion=None):
         inverse = self.grid.inverse if self.grid.curve is not None else self.inverse
         if motion is not None:
             inverse = motion @ inverse
         if hidden is not None and self.grid.curve is None:
             hidden = np.rot90(hidden, self.turns)
+        if occlusion is not None and self.grid.curve is None:
+            occlusion = np.rot90(occlusion, self.turns)
         ink = self.layer if focus is None else self._layer(focus)
-        return apply_layer(frame, ink, inverse, hidden)
+        return apply_layer(frame, ink, inverse, hidden, occlusion=occlusion)
 
 
 def solve(frame, words, timings=None, *, diagnostics=None):

@@ -80,7 +80,7 @@ def score(path, expected, words):
 
 def evaluate(folder, expected, words, output):
     if not folder.is_dir():
-        raise ValueError("No photos yet. In Run_T1, press S to save a photo of example/paper.png.")
+        raise ValueError("No photos yet. Open Run.cmd, select camera mode, and press S to save a photo.")
     photos = [p for p in sorted(folder.iterdir()) if p.is_file()
               and p.suffix.lower() in VideoSource.EXTENSIONS]
     if not photos:
@@ -115,6 +115,7 @@ def main():
     parser = argparse.ArgumentParser(description="Score local photos of the same known puzzle.")
     source = parser.add_mutually_exclusive_group()
     source.add_argument("--folder", type=Path, default=ROOT/"snapshots")
+    source.add_argument("--latest", action="store_true", help="Score the most recent saved camera session")
     source.add_argument("--capture", action="store_true", help="Save and score only this camera session")
     source.add_argument("--photo", type=Path, help="Score one image without opening the camera")
     parser.add_argument("--samples", action="store_true", help="Bundled examples only, selected after detection")
@@ -136,6 +137,12 @@ def main():
         else:
             expected = load_board(args.grid or ROOT/"example/grid.txt")
             words = load_words(args.words or ROOT/"words.txt")
+        if args.latest:
+            sessions = [path for path in (ROOT/"snapshots").rglob("*")
+                        if path.is_file() and path.suffix.lower() in VideoSource.EXTENSIONS]
+            if not sessions:
+                raise ValueError("No photos saved yet. Press S in camera mode.")
+            args.folder = max(sessions, key=lambda path: path.stat().st_mtime).parent
         if args.capture:
             from .preview import preview
             args.folder = ROOT/"snapshots"/stamp
@@ -145,7 +152,7 @@ def main():
                 return
         if args.photo:
             if not args.photo.is_file() or args.photo.suffix.lower() not in VideoSource.EXTENSIONS:
-                raise ValueError("Drop one image file, e.g. JPG or PNG, on Run_T1_local.cmd.")
+                raise ValueError("Pass an existing JPG or PNG file to --photo, or drop it on Run.cmd.")
             results = score_files([args.photo],expected,words,args.output)
         else:
             results = evaluate(args.folder,expected,words,args.output)

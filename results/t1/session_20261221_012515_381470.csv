@@ -1,0 +1,2 @@
+﻿image,status,rows,cols,correct,total,accuracy_pct,words_found,uncertain,elapsed_ms
+paper.png,read,8,8,64,64,100.0,OPENCV PIXEL CAMERA CODE LEVEL,,556.75
