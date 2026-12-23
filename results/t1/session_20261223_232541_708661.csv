@@ -1,0 +1,2 @@
+﻿image,status,rows,cols,correct,total,accuracy_pct,words_found,uncertain,elapsed_ms
+20261223_232615_639612.png,read,8,8,63,64,98.44,OPENCV PIXEL CAMERA CODE,,60.5

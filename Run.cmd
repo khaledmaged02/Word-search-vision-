@@ -22,9 +22,13 @@ echo 6. Preprocessing experiment
 echo 7. Check the four sample images
 echo 8. Diagnostics and benchmarks
 echo 9. Unit tests
+echo G. Print all four grids
+echo H. Arabic guide, custom grid editor and code map
 echo 0. Exit
-choice /c 1234567890 /n /m "Select an option: "
-if errorlevel 10 exit /b 0
+choice /c 123456789GH0 /n /m "Select an option: "
+if errorlevel 12 exit /b 0
+if errorlevel 11 goto guide
+if errorlevel 10 goto grids
 if errorlevel 9 goto tests
 if errorlevel 8 goto diagnostics
 if errorlevel 7 goto check
@@ -36,6 +40,12 @@ if errorlevel 2 goto camera
 if errorlevel 1 goto examples
 exit /b 1
 
+:guide
+start "" "Guide.html"
+goto menu
+:grids
+start "" "Grids.pdf"
+goto menu
 :supplied
 if /I "%~x1"==".txt" goto custom
 "%APP_PYTHON%" -B -m ar_wordsearch.t1_input.check_photos --samples --photo "%~f1"
@@ -79,9 +89,11 @@ echo 2. Preview the sample pipeline
 echo 3. Debug live camera with words.txt
 echo 4. Run original session and 720p benchmarks
 echo 5. Benchmark 16x16 detection, motion and occlusion
+echo 6. Check bends, shadows and finger occlusion
 echo 0. Back
-choice /c 123450 /n /m "Select a diagnostic: "
-if errorlevel 6 goto menu
+choice /c 1234560 /n /m "Select a diagnostic: "
+if errorlevel 7 goto menu
+if errorlevel 6 goto realistic
 if errorlevel 5 goto dense
 if errorlevel 4 goto benchmark
 if errorlevel 3 goto debug
@@ -102,6 +114,9 @@ goto menu
 goto menu
 :dense
 "%APP_PYTHON%" -B validation\live16.py
+goto menu
+:realistic
+"%APP_PYTHON%" -B validation\realistic_checks.py
 goto menu
 :tests
 "%APP_PYTHON%" -B -m unittest discover -s tests -q

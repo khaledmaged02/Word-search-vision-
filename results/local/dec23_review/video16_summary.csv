@@ -1,0 +1,5 @@
+﻿phase,frames,tracked,detections,median_display_fps,p95_update_ms,max_update_ms,max_display_gap_ms,max_tint,first_track_frame,first_track_elapsed_ms
+all,165,155,1,29.78,28.63,34.351,54.395,0,10,380.529
+static,55,45,1,29.97,20.2,22.834,54.395,,10,380.529
+motion,85,85,0,30.03,25.62,27.627,44.081,,55,1889.468
+fingers,25,25,0,27.72,31.43,34.351,46.327,0,110,3754.84

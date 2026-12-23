@@ -78,3 +78,37 @@ def broken_borders(ink, limit=6):
             options.append((area, quad))
     options.sort(key=lambda pair: pair[0], reverse=True)
     return [quad for _, quad in options[:limit]]
+
+
+def bent_borders(ink, limit=3):
+    """Propose approximate corners for bowed outlines, for lattice validation."""
+    contours, _ = cv.findContours(ink, cv.RETR_LIST, cv.CHAIN_APPROX_SIMPLE)
+    options = []
+    for contour in contours:
+        _, _, width, height = cv.boundingRect(contour)
+        if width*height < .034*ink.size:
+            continue
+        hull = cv.convexHull(contour)
+        area = cv.contourArea(hull)
+        if not .032*ink.size <= area <= .96*ink.size:
+            continue
+        perimeter = cv.arcLength(hull, True)
+        for epsilon in (.028, .043, .055):
+            poly = cv.approxPolyDP(hull, epsilon*perimeter, True)
+            if len(poly) != 4 or not cv.isContourConvex(poly):
+                continue
+            corners = poly[:,0]
+            sides = np.linalg.norm(np.roll(corners,-1,axis=0)-corners,axis=1)
+            coverage = cv.contourArea(poly)/area
+            if coverage >= .76 and sides.min() >= max(25, .18*sides.max()):
+                options.append((coverage*area, corners))
+                break
+    distinct = []
+    for _, corners in sorted(options, key=lambda item:item[0], reverse=True):
+        if any(np.linalg.norm(corners[:,None]-old[None,:],axis=2).min(axis=1).max() < 5
+               for old in distinct):
+            continue
+        distinct.append(corners)
+        if len(distinct) == limit:
+            break
+    return distinct

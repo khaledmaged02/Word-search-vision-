@@ -1,4 +1,5 @@
 """Stateful video recognition. Coordinates stay relative to the locked frame."""
+from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from time import perf_counter
@@ -16,7 +17,8 @@ from ..t3_words.reader import (check_close_scores, component_scores, extract_til
                                ranked_readings, rotate_tiles)
 from ..t3_words.search import find_exact
 from .tracker import GridTracker
-from .occlusion import appearance, foreground_mask, ink_signature, sample_grid
+from .occlusion import (MASK_SAMPLES_PER_CELL, appearance, foreground_mask,
+                        ink_signature, sample_grid)
 
 
 def sharp_enough(plane, rows, cols):
@@ -42,12 +44,12 @@ def read_again(plane, grid, turns, method):
     """Reuse the selected orientation and template family without searching again."""
     rows, cols = (grid.cols, grid.rows) if turns % 2 else (grid.rows, grid.cols)
     raw = np.rot90(plane, turns)
-    gray = flatten_lighting(plane, grid.rows, grid.cols, recovered=grid.recovered)
     if method == "centered":
-        scores = recentered_scores(raw, rows, cols)
+        scores = recentered_scores(raw, rows, cols, aligned=True)
     elif method == "dense":
-        scores = dense_print_scores(raw, rows, cols)
+        scores = dense_print_scores(raw, rows, cols, aligned=True)
     else:
+        gray = flatten_lighting(plane, grid.rows, grid.cols, recovered=grid.recovered)
         tiles = rotate_tiles(extract_tiles(gray, grid.rows, grid.cols), turns)
         sharp = check_close_scores(tiles, component_scores(tiles))
         if method == "components":
@@ -56,7 +58,7 @@ def read_again(plane, grid, turns, method):
             scores = component_scores(tiles, blurred=True)
         else:
             scores = print_scores(raw, np.rot90(gray, turns), rows, cols,
-                                  np.roll(grid.corners, -turns, axis=0))
+                                  np.roll(grid.corners, -turns, axis=0), aligned=True)
             scores[~sharp.any(axis=1)] = 0
             if method in ("combined", "components+gray"):
                 soft = component_scores(tiles, blurred=True)
@@ -80,6 +82,13 @@ def vote(first, second, third):
 
 def stable_solution(grid, planes, words):
     diagnostics = {}
+    # Start with the sharpest aligned observation so a soft first frame
+    # cannot dictate the template family and orientation for the vote.
+    def sharpness(plane):
+        small = cv.resize(plane, (grid.cols*16, grid.rows*16), interpolation=cv.INTER_AREA)
+        return cv.Laplacian(cv.GaussianBlur(small, (3, 3), .65), cv.CV_32F).var()
+
+    planes = sorted(planes, key=sharpness, reverse=True)
     base = replace(grid, gray=planes[0])
     result = _solve_grid(base, words, diagnostics)
     other = [read_again(p, grid, result.turns, diagnostics["reader"]) for p in planes[1:]]
@@ -105,6 +114,16 @@ def acquire_grid(frame):
     return grid
 
 
+def warm_templates():
+    """Build reusable glyph banks while the camera starts streaming."""
+    from ..t3_words.reader import templates, blurred_templates
+    from ..t3_words.print_match import printed_templates
+    templates()
+    blurred_templates()
+    for side in (20, 32):
+        printed_templates(side, None)
+
+
 class LiveSolver:
     def __init__(self, words, *, background=False):
         self.words = words
@@ -114,6 +133,8 @@ class LiveSolver:
         self.epoch = 0
         self.pending = None
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="grid") if background else None
+        if self.worker is not None:
+            self.worker.submit(warm_templates)
         self.reset()
 
     def close(self):
@@ -127,21 +148,46 @@ class LiveSolver:
             self.pending = None
         self.state = "SEARCH"
         self.tracker = self.grid = self.solution = None
+        self.lock_view = self.lock_scale = None
+        self.initial_cover = None
+        self.clear_frames = 0
         self.reference = self.reference_color = self.occlusion = None
         self.planes = []
         self.hidden = None
         self.motion = np.eye(3)
+        self.mask_motion = self.motion
         self.delay = 0
+        self.failed_view = None
+        self.search_views = deque(maxlen=25)
         self.notice = ""
         self.timings = {}
 
     def lock(self, frame, gray, scale, grid, solution=None):
         self.grid = grid
         self.tracker = GridTracker(gray, grid.corners, scale)
+        self.lock_view = gray
+        self.lock_scale = scale
         rectified = sample_grid(frame, grid, np.eye(3))
         pixels = cv.cvtColor(rectified, cv.COLOR_BGR2GRAY).astype(np.float32)
         self.reference = ink_signature(pixels, grid.rows, grid.cols)
+        self.mask_motion = np.eye(3)
         self.reference_color = appearance(rectified)
+        # A finger already present at lock has no background difference.
+        # Remember substantial colour outliers inside the printed frame.
+        self.initial_cover = None
+        self.clear_frames = 0
+        if solution is None:
+            chroma = self.reference_color.color[:, :, 1:].astype(np.int16)
+            paper = np.median(chroma[::8, ::8], axis=(0, 1))
+            colored = np.uint8(np.max(np.abs(chroma-paper), axis=2) >= 14)
+            colored = cv.morphologyEx(colored, cv.MORPH_OPEN, np.ones((5, 5), np.uint8))
+            xpad, ypad = grid.padding_cells
+            y = ypad*MASK_SAMPLES_PER_CELL + 2
+            x = xpad*MASK_SAMPLES_PER_CELL + 2
+            colored[:y] = colored[-y:] = 0
+            colored[:, :x] = colored[:, -x:] = 0
+            if cv.countNonZero(colored) >= MASK_SAMPLES_PER_CELL**2//4:
+                self.initial_cover = colored.astype(bool)
         self.occlusion = None
         self.planes.clear()
         self.solution = solution
@@ -178,42 +224,90 @@ class LiveSolver:
         return value, ms, previous_context
 
     def _search(self, frame, gray, scale):
+        self.search_views.append((self.frame_number, gray))
         if self.delay:
             self.delay -= 1
-            return
+            if self.failed_view is None:
+                return
+            newest = cv.resize(gray, (64,36), interpolation=cv.INTER_AREA)
+            # Retry promptly when the operator changes pose after a miss.
+            # At rest, continue using the normal detection cooldown.
+            if cv.absdiff(self.failed_view, newest).mean() < 5.:
+                return
+            self.delay = 0
         launching = self.pending is None
-        task = self._job("grid", acquire_grid, (frame,), (frame, gray, scale))
+        task = self._job("grid", acquire_grid, (frame,), (frame, gray, scale, self.frame_number))
         if launching:
             self.detections += 1
         if task is None:
             self.notice = "Finding the grid"
             return
-        grid, self.timings["grid"], (origin, small, origin_scale) = task
+        grid, self.timings["grid"], (origin, small, origin_scale, origin_number) = task
         if grid is None:
             self.delay = 5
+            self.failed_view = cv.resize(small, (64,36), interpolation=cv.INTER_AREA)
             self.notice = "Show the complete border"
         elif small.shape == gray.shape and origin_scale == scale:
             self.lock(origin, small, origin_scale, grid)
-            if origin is not frame and not self._follow(frame, gray):
-                self.lose()
+            if origin is not frame:
+                recent = [view for number, view in self.search_views
+                          if origin_number < number < self.frame_number and view.shape == gray.shape]
+                indices = sorted({len(recent)//3, 2*len(recent)//3})
+                between = [recent[index] for index in indices if recent]
+                if not self._follow(frame, gray, between):
+                    self.lose()
+            self.search_views.clear()
 
-    def _follow(self, frame, gray):
+    def _follow(self, frame, gray, between=()):
         started = perf_counter()
         motion = self.tracker.advance(gray)
+        if motion is None and between:
+            # The worker may have taken several frames to finish detection.
+            for view in between:
+                self.tracker.advance(view)
+            motion = self.tracker.advance(gray)
+        if motion is None and self.solution is not None:
+            # Recover features lost progressively under fingers. Verify the
+            # sheet signature below before showing any previous result.
+            fresh = GridTracker(self.lock_view, self.grid.corners, self.lock_scale)
+            motion = fresh.advance(gray)
+            if motion is not None:
+                self.tracker = fresh
         if motion is None:
             return False
         self.motion = motion
-        rectified = sample_grid(frame, self.grid, motion)
+        # The hand belongs to the current exposure. Pose filtering is for
+        # the drawn paths only, otherwise moving letters look like occluders.
+        rectified = sample_grid(frame, self.grid, self.tracker.raw_motion)
         pixels = cv.cvtColor(rectified, cv.COLOR_BGR2GRAY).astype(np.float32)
         signature = ink_signature(pixels, self.grid.rows, self.grid.cols)
         correlation = (self.reference * signature).sum(axis=2)
         self.hidden = correlation < .42
         # A different sheet can leave the outer border in the same place.
         interior = correlation[1:-1, 1:-1]
-        replaced = ((interior > .80).mean() < .32 and self.tracker.error > .45)
+        # Measure identity on visible cells. A hand over the centre can
+        # hide almost half the interior while covering only 25% of the page.
+        visible = interior[interior >= .42]
+        replaced = (not visible.size or
+                    ((visible > .80).mean() < .32 and self.tracker.error > .45))
         if self.hidden.mean() > .45 or np.median(correlation) < .54 or replaced:
             return False
-        self.occlusion = foreground_mask(self.reference_color, appearance(rectified), self.occlusion)
+        if self.initial_cover is not None and self.solution is not None:
+            chroma = cv.cvtColor(rectified, cv.COLOR_BGR2YCrCb)[:, :, 1:]
+            paper = np.median(chroma[::8, ::8], axis=(0, 1))
+            residual = np.abs(chroma[self.initial_cover]-paper).max(axis=1)
+            clear = (residual < 9).mean() > .80 and self.tracker.displacement < 2.5
+            self.clear_frames = self.clear_frames+1 if clear else 0
+            if self.clear_frames >= 3:
+                # Re-read once at the verified pose, keeping the old overlay
+                # while the new observations are collected and voted.
+                self.reference = signature
+                self.reference_color = appearance(rectified)
+                self.initial_cover = None
+                self.planes.clear()
+                self.state = "LOCK"
+        self.occlusion = foreground_mask(self.reference_color, rectified, self.occlusion)
+        self.mask_motion = self.tracker.raw_motion
         self.timings["track"] = (perf_counter()-started)*1000
         return True
 
@@ -235,12 +329,15 @@ class LiveSolver:
         else:
             # One blurred frame should not erase other recent observations.
             self.planes = [(at, sharp) for at, sharp in self.planes if self.frame_number-at <= 12]
+            # Allow small hand tremor if most printed cells still align.
             limit = 3.2 if self.grid.rows >= 15 and self.grid.cols >= 15 else 2.5
+            if self.hidden.mean() < .04 and self.tracker.error < .55:
+                limit *= 1.5
             if self.tracker.displacement > limit or self.hidden.mean() > .08:
                 self.state = "LOCK"
                 self.notice = "Hold the sheet still and uncovered"
                 return
-            plane = aligned_plane(frame, self.grid, self.motion)
+            plane = aligned_plane(frame, self.grid, self.mask_motion)
             if not sharp_enough(plane, self.grid.rows, self.grid.cols):
                 self.state = "LOCK"
                 self.notice = "Waiting for a sharp frame"
@@ -283,6 +380,7 @@ class LiveSolver:
             if self.solution is None:
                 return frame
         draw = perf_counter()
-        output = self.solution.render(frame, motion=self.motion, occlusion=self.occlusion)
+        output = self.solution.render(frame, motion=self.motion, occlusion=self.occlusion,
+                                      mask_motion=self.mask_motion)
         self.timings["draw"] = (perf_counter()-draw)*1000
         return output

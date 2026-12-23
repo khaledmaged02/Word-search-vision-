@@ -19,6 +19,7 @@ class PageCurve:
     coefficients: np.ndarray
     centers: np.ndarray  # row, column -> (x,y) in the initial perspective warp
     error: float         # residual distance in cell units
+    crease: tuple[int, float] | None = None
 
 
 def _groups(values, extent):
@@ -143,12 +144,12 @@ def estimate_curve(gray, expected=None, *, components=None):
 
 def _axis_seeds(points, axis, known_count=None):
     """Rank possible counts using gently bowed, near-uniform grid lines."""
-    along, across = points[:, axis], points[:, 1-axis]
+    along, across = points[:, axis].astype(np.float32), points[:, 1-axis].astype(np.float32)
     middle, cross, shift, stretch = np.meshgrid(
         np.arange(-64, 65, 16), np.arange(-32, 33, 32),
         np.arange(-24, 25, 12), np.arange(-48, 49, 24),
     )
-    middle, cross, shift, stretch = (value.reshape(-1, 1) / 320
+    middle, cross, shift, stretch = (value.reshape(-1, 1).astype(np.float32) / 320
                                      for value in (middle, cross, shift, stretch))
     bend = middle + cross * across
     uniform = along
@@ -158,8 +159,10 @@ def _axis_seeds(points, axis, known_count=None):
     ranked = []
     counts_to_try = (known_count,) if known_count is not None else range(8, 17)
     for count in counts_to_try:
-        indices = np.rint((uniform + 1) * count / 2 - .5).astype(int).clip(0, count - 1)
-        center = (indices + .5) * 2 / count - 1
+        if not .88*8*count <= len(points) <= 1.28*16*count:
+            continue
+        indices = np.rint((uniform + 1) * count / 2 - .5).astype(np.int16).clip(0, count - 1)
+        center = (indices.astype(np.float32) + .5) * 2 / count - 1
         predicted = center * (1 + stretch) + shift + bend * (1 - center**2)
         error = np.minimum(np.abs(predicted - along) * count / 2, .48)
         # A low distance alone can favor an assignment shifted by one cell.
@@ -173,14 +176,32 @@ def _axis_seeds(points, axis, known_count=None):
     return sorted(ranked, key=lambda candidate: candidate[0])[:4]
 
 
-def _fit_lattice(points, size, rows, cols, assignments):
-    """Fit a smooth lattice, retaining at most one component per cell."""
+def _curve_basis(x, y, count, crease=None):
+    if crease is None:
+        return _basis(x, y)[..., :count]
+    axis, middle = crease
+    along, across = (x, y) if axis == 0 else (y, x)
+    hinge = np.maximum(0., along-middle)
+    return np.concatenate((_basis(x, y)[..., :count-2],
+                           np.stack((hinge, hinge*across), axis=-1)), axis=-1)
+
+
+def _uniform_assignments(points, size, rows, cols):
+    counts = np.array([cols, rows])
+    ids = np.clip(np.floor((points+.5)*counts/size).astype(int), 0, counts-1)
+    return ids[:, 0] + cols*ids[:, 1]
+
+
+def _fit_lattice(points, size, rows, cols, assignments, *, crease=None):
+    """Fit a lattice, retaining at most one component per cell."""
     u, v = _locations(rows, cols)
-    basis = _basis(u, v).reshape(rows*cols, -1)[:, :15 if rows*cols >= 120 else 10]
+    n_terms = (15 if rows*cols >= 120 else 10) + (2 if crease is not None else 0)
+    basis = _curve_basis(u, v, n_terms, crease).reshape(rows*cols, -1)
     targets = (np.column_stack((u.ravel(), v.ravel())) + 1) * size / 2 - .5
     pitch = np.array([size / cols, size / rows])
     predicted = targets
-    for tolerance in (np.inf, .23, .16, .13):
+    tolerances = (np.inf, .32, .22, .14) if crease is not None else (np.inf, .23, .16, .13)
+    for tolerance in tolerances:
         if np.isfinite(tolerance):
             dx = (predicted[None,:,0] - points[:,None,0]) / pitch[0]
             dy = (predicted[None,:,1] - points[:,None,1]) / pitch[1]
@@ -208,7 +229,13 @@ def _fit_lattice(points, size, rows, cols, assignments):
     centers = predicted.reshape(rows, cols, 2).astype(np.float32)
     if _omits_outer_line(points, centers, (size, size)):
         return None
-    return len(keep), PageCurve(rows, cols, coeff, centers, residual)
+    # Reject fitted cells that fold over or become implausibly narrow.
+    horizontal = centers[:-1, 1:] - centers[:-1, :-1]
+    vertical = centers[1:, :-1] - centers[:-1, :-1]
+    area = horizontal[...,0]*vertical[...,1] - horizontal[...,1]*vertical[...,0]
+    if np.min(area) < .42*np.prod(pitch):
+        return None
+    return len(keep), PageCurve(rows, cols, coeff, centers, residual, crease)
 
 
 def regular_lattice(gray, *, points=None):
@@ -230,12 +257,22 @@ def regular_lattice(gray, *, points=None):
             cols, rows = int(periods[x]), int(periods[y])
             if not .88 <= len(points)/(rows*cols) <= 1.15:
                 continue
-            counts = np.array([cols, rows])
-            ids = np.clip(np.floor((points+.5)*counts/size).astype(int), 0, counts-1)
-            fit = _fit_lattice(points, size, rows, cols, ids[:, 0] + cols*ids[:, 1])
+            fit = _fit_lattice(points, size, rows, cols,
+                               _uniform_assignments(points, size, rows, cols))
             if fit is not None:
                 return fit[1]
     return None
+
+
+def quick_lattice(gray, rows, cols):
+    """Try the known cell count with a single near-regular seed."""
+    size = gray.shape[0]
+    points = component_centers(local_ink(gray, layout=True))
+    if not .88*rows*cols <= len(points) <= 1.18*rows*cols:
+        return None
+    fit = _fit_lattice(points, size, rows, cols,
+                       _uniform_assignments(points, size, rows, cols))
+    return fit[1] if fit is not None else None
 
 
 def recover_curve(full, transform, size, expected=None):
@@ -245,7 +282,8 @@ def recover_curve(full, transform, size, expected=None):
     translate = np.float64([[1, 0, pad], [0, 1, pad], [0, 0, 1]])
     gray = cv.warpPerspective(full, translate @ transform, (size + 2*pad,) * 2,
                               borderMode=cv.BORDER_REPLICATE)
-    for ink in (local_ink(gray, layout=True), binarize(gray, "local_strong", inverse=True)):
+    for method in ("contrast", "local_strong"):
+        ink = local_ink(gray, layout=True) if method == "contrast" else binarize(gray, method, inverse=True)
         points = component_centers(ink) - pad
         if len(points) < 56:
             continue
@@ -254,25 +292,78 @@ def recover_curve(full, transform, size, expected=None):
         rows_hint, cols_hint = expected or (None, None)
         columns = _axis_seeds(normalized, 0, cols_hint)
         lines = _axis_seeds(normalized, 1, rows_hint)
-        for _, cols, x in columns:
-            for _, rows, y in lines:
-                if len(points) >= .88 * rows * cols:
-                    fit = _fit_lattice(points, size, rows, cols, x + cols*y)
-                    if fit is not None:
-                        fits.append(fit)
+        for col_error, cols, x in columns:
+            for row_error, rows, y in lines:
+                if not .88 <= len(points)/(rows*cols) <= 1.28:
+                    continue
+                assignments = x + cols*y
+                fit = _fit_lattice(points, size, rows, cols, assignments)
+                if fit is not None:
+                    fits.append(fit)
         if fits:
             return max(fits, key=lambda fit: (fit[0], -fit[1].error))[1]
     return None
 
 
-@lru_cache(maxsize=1)
-def _sampling_basis():
-    return _basis(*_locations(64, 64))
+def _fold_seeds(points, axis, counts):
+    """Assign cells under a displacement that changes at a transverse crease."""
+    along, across = points[:, axis], points[:, 1-axis]
+    parameters = np.meshgrid((-.35, 0., .35), np.linspace(-.34, .34, 21),
+                             (-.12, -.06, 0., .06, .12), (-.12, 0., .12))
+    middle, depth, shift, stretch = (values.reshape(-1, 1) for values in parameters)
+    tent = np.maximum(0, np.minimum((across+1)/(middle+1), (1-across)/(1-middle)))
+    displacement = shift + depth*tent
+    uniform = (along-displacement)/(1+stretch)
+    for count in counts:
+        ids = np.clip(np.rint((uniform+1)*count/2-.5).astype(np.int16), 0, count-1)
+        centers = (ids+.5)*2/count-1
+        residual = np.minimum(np.abs(centers*(1+stretch)+displacement-along)*count/2, .48)
+        slots = ids + count*np.arange(len(ids))[:, None]
+        bins = np.bincount(slots.ravel(), minlength=len(ids)*count).reshape(-1, count)
+        occupancy = bins*count/len(points)
+        loss = np.mean(residual**2, axis=1) + .1*np.mean((occupancy-1)**2, axis=1)
+        best = int(loss.argmin())
+        yield loss[best], count, ids[best], float(middle[best, 0])
+
+
+def recover_crease(gray, padding=0):
+    """Verify a folded lattice from its observed ink without a size hint."""
+    size = gray.shape[0] - 2*padding
+    points = component_centers(local_ink(gray, layout=True)) - padding
+    if not 56 <= len(points) <= 315:
+        return None
+    normalized = (points+.5)*2/size-1
+    guesses = []
+    for axis in (0, 1):
+        flat = _axis_seeds(normalized, 1-axis)[:2]
+        counts = [count for count in range(8, 17)
+                  if any(.88 <= len(points)/(flat_count*count) <= 1.24
+                         for _, flat_count, _ in flat)]
+        for fold_loss, count, ids, middle in _fold_seeds(normalized, axis, counts):
+            for flat_loss, flat_count, flat_ids in flat:
+                if not .88 <= len(points)/(flat_count*count) <= 1.24:
+                    continue
+                if axis == 0:
+                    rows, cols, x, y = flat_count, count, ids, flat_ids
+                else:
+                    rows, cols, x, y = count, flat_count, flat_ids, ids
+                guesses.append((fold_loss+flat_loss, rows, cols, x+cols*y, (1-axis, middle)))
+    for _, rows, cols, assignments, crease in sorted(guesses, key=lambda guess: guess[0])[:5]:
+        fit = _fit_lattice(points, size, rows, cols, assignments, crease=crease)
+        if fit is not None:
+            return fit[1]
+    return None
+
+
+@lru_cache(maxsize=12)
+def _sampling_basis(count, crease):
+    # Include the true ends of the plane so cv.resize preserves edge alignment.
+    return _curve_basis(*_locations(64, 64), count, crease)
 
 
 def rectify(full, inverse, curve, plane_size):
     """Sample the original pixels directly, including ink outside a bent edge."""
-    small = np.float32(_sampling_basis()[..., :len(curve.coefficients)] @ curve.coefficients)
+    small = np.float32(_sampling_basis(len(curve.coefficients), curve.crease) @ curve.coefficients)
     width, height = plane_size
     coords = cv.resize(small, plane_size, interpolation=cv.INTER_LINEAR)
     coords[:, :, 0] += np.arange(width, dtype=np.float32)

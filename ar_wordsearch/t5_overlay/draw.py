@@ -47,7 +47,32 @@ def make_layer(board, matches, focus=None, *, plane_size=(640, 640),
     return ink
 
 
-def apply_layer(frame, ink, inverse, hidden=None, *, occlusion=None):
+def _edge_alpha(image, mask):
+    """Refine the projected silhouette at camera resolution using local colour."""
+    # A continuous shape prior rounds off steps caused by the rectified grid.
+    prior = cv.GaussianBlur(mask, (0, 0), 2.35).astype(np.float32) / 255.
+    # Use chroma to align the boundary without snapping to dark printed strokes.
+    blue, _, red = cv.split(image)
+    guide = cv.subtract(red, blue, dtype=cv.CV_32F)
+    guide = cv.GaussianBlur(guide, (5, 5), 1.1)
+
+    def mean(values):
+        return cv.blur(values, (19, 19))
+
+    mean_color = mean(guide)
+    mean_mask = mean(prior)
+    variance = mean(guide*guide) - mean_color*mean_color
+    covariance = mean(guide*prior) - mean_color*mean_mask
+    slope = covariance / (variance + 20.)
+    aligned = mean(slope)*guide + mean(mean_mask - slope*mean_color)
+    # Retain thin, neutral objects when the local colour contrast is weak.
+    confidence = variance / (variance + 40.)
+    alpha = prior + confidence*(aligned-prior)
+    alpha = np.clip((alpha-.16)/.55, 0., 1.)
+    return alpha*alpha*(3.-2.*alpha)
+
+
+def apply_layer(frame, ink, inverse, hidden=None, *, occlusion=None, mask_inverse=None):
     height, width = ink.shape[:2]
     plane = np.float32([[[0, 0], [width-1, 0], [width-1, height-1], [0, height-1]]])
     corners = cv.perspectiveTransform(plane, inverse)
@@ -64,16 +89,24 @@ def apply_layer(frame, ink, inverse, hidden=None, *, occlusion=None):
         mask = cv.resize(hidden.astype(np.uint8), (width, height), interpolation=cv.INTER_NEAREST)
         ink[mask != 0] = 255
     warped = cv.warpPerspective(ink, local, size, borderValue=(255, 255, 255))
-    if occlusion is not None:
-        mask_h, mask_w = occlusion.shape
-        scale = np.diag([width/mask_w, height/mask_h, 1.])
-        covered = cv.warpPerspective(occlusion, local @ scale, size, flags=cv.INTER_NEAREST)
-        warped[covered != 0] = 255
     # Blend only the bounding rectangle of the sheet.
     original = frame[top:bottom, left:right]
     tinted = cv.multiply(original, warped, scale=1/255)
+    blended = cv.addWeighted(original, .30, tinted, .70, 0)
+    if occlusion is not None:
+        mask_h, mask_w = occlusion.shape
+        sx, sy = width/mask_w, height/mask_h
+        scale = np.float64([[sx, 0, (sx-1)/2], [0, sy, (sy-1)/2], [0, 0, 1]])
+        mask_local = local if mask_inverse is None else translate @ mask_inverse
+        covered = cv.warpPerspective(occlusion, mask_local @ scale, size, flags=cv.INTER_LINEAR)
+        mx, my, mw, mh = cv.boundingRect(covered)
+        if mw and mh:
+            # Include both sides of the edge in the local colour statistics.
+            area = np.s_[max(my-26, 0):my+mh+26, max(mx-26, 0):mx+mw+26]
+            weight = _edge_alpha(original[area], covered[area])
+            blended[area] = cv.blendLinear(original[area], blended[area], weight, 1.-weight)
     result = frame.copy()
-    result[top:bottom, left:right] = cv.addWeighted(original, .30, tinted, .70, 0)
+    result[top:bottom, left:right] = blended
     return result
 
 

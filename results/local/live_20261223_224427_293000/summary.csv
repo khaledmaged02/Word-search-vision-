@@ -1,0 +1,2 @@
+﻿frames,tracked,negotiated_720p,detection_pct,median_fps,p95_interval_ms,p99_interval_ms,longest_interval_ms,frames_over_66ms,skipped_input_frames
+178,31,1,7.3,31.08,48.434,64.539,82.602,1,0

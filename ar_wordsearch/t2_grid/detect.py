@@ -1,13 +1,14 @@
 """Find a regular grid inside a dark frame on a light sheet."""
 from dataclasses import dataclass, replace
+from functools import cached_property
 
 import cv2 as cv
 import numpy as np
 
 from ..t1_input.preprocess import binarize, local_ink, prepare
-from .candidates import broken_borders, candidates
+from .candidates import bent_borders, broken_borders, candidates
 from .curvature import (PageCurve, component_centers, estimate_curve,
-                        recover_curve, rectify, regular_lattice)
+                        quick_lattice, recover_crease, recover_curve, rectify, regular_lattice)
 
 SIZE = 640
 SQUARE = np.float32([[0, 0], [SIZE-1, 0], [SIZE-1, SIZE-1], [0, SIZE-1]])
@@ -23,6 +24,18 @@ class Grid:
     forward: np.ndarray  # Camera frame -> initial perspective plane
     recovered: bool = False
     curve: PageCurve | None = None
+
+
+    @cached_property
+    def padding_cells(self):
+        """Include curved centers and their overlay strokes beyond the border chord."""
+        if self.curve is None:
+            return 0, 0
+        size = np.array(self.gray.shape[::-1])
+        pitch = size / (self.cols, self.rows)
+        points = self.curve.centers.reshape(-1, 2)
+        margin = np.maximum(-points.min(axis=0), points.max(axis=0)-(size-1)) + .36*pitch
+        return tuple(np.ceil(np.maximum(0, margin)/pitch).astype(int))
 
 
 def clockwise(quad):
@@ -122,8 +135,17 @@ def _build_grid(full, corners, transform, gray, rows, cols, recovered, curve):
 
 def refine_dense_grid(frame, grid):
     """Try a stronger lattice fit when a dense square looked flat at first."""
+    curve = quick_lattice(grid.gray, grid.rows, grid.cols)
+    if curve is not None:
+        # A good flat alignment can read the original warp immediately.
+        x, y = np.meshgrid((np.arange(grid.cols)+.5)*SIZE/grid.cols-.5,
+                           (np.arange(grid.rows)+.5)*SIZE/grid.rows-.5)
+        offsets = curve.centers - np.stack((x,y), axis=-1)
+        if np.percentile(np.abs(offsets), 90) < .045*SIZE/max(grid.rows,grid.cols):
+            return None
     full = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
-    curve = recover_curve(full, grid.forward, SIZE, expected=(grid.rows, grid.cols))
+    if curve is None:
+        curve = recover_curve(full, grid.forward, SIZE, expected=(grid.rows, grid.cols))
     if curve is None:
         return None
     return _build_grid(full, grid.corners, grid.forward, None, grid.rows, grid.cols, True, curve)
@@ -220,11 +242,56 @@ def detect(frame, *, diagnostics=None):
             if diagnostics is not None:
                 diagnostics.update(curved=True, selected=f"faint {curve.rows}x{curve.cols}")
             return _build_grid(full, corners, transform, None, curve.rows, curve.cols, True, curve)
+    # The fingertip can join the frame to a much larger contour. A short
+    # local window preserves the thin inner rim beside that interruption.
+    fine = cv.adaptiveThreshold(plane, 255, cv.ADAPTIVE_THRESH_MEAN_C,
+                                cv.THRESH_BINARY_INV, 15, 3)
+    inner = bent_borders(fine)
+    if inner and diagnostics is not None:
+        step = dict(width=plane.shape[1], mask="inner", quads=len(inner), checked=0)
+        diagnostics["attempts"].append(step)
+    for outline in reversed(inner):
+        if full is None:
+            full = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
+        corners = _refine(full, outline, scale)
+        transform = cv.getPerspectiveTransform(corners, SQUARE)
+        gray = cv.warpPerspective(full, transform, (SIZE, SIZE))
+        if diagnostics is not None:
+            step["checked"] += 1
+        curve = regular_lattice(gray)
+        if curve is not None:
+            if diagnostics is not None:
+                diagnostics.update(curved=True, selected=f"inner {curve.rows}x{curve.cols}")
+            return _build_grid(full, corners, transform, None, curve.rows, curve.cols, True, curve)
     for corners, transform in recovery_candidates:
         curve = recover_curve(full, transform, SIZE)
         if curve is not None:
             if diagnostics is not None:
                 diagnostics["curved"] = True
                 diagnostics["selected"] = f"lattice {curve.rows}x{curve.cols}"
+            return _build_grid(full, corners, transform, None, curve.rows, curve.cols, True, curve)
+    # A folded outline can bulge past its corner-to-corner chord. Sample
+    # beyond that chord and verify the geometry on the original ink.
+    outlines = bent_borders(faint)
+    if not outlines:
+        return None
+    if full is None:
+        full = cv.cvtColor(frame, cv.COLOR_BGR2GRAY)
+    if diagnostics is not None:
+        diagnostics["attempts"].append(dict(width=plane.shape[1], mask="fold",
+                                             quads=len(outlines), checked=0))
+    pad = round(SIZE*.08)
+    translate = np.float64([[1, 0, pad], [0, 1, pad], [0, 0, 1]])
+    for outline in reversed(outlines):
+        corners = _refine(full, outline, scale)
+        transform = cv.getPerspectiveTransform(corners, SQUARE)
+        gray = cv.warpPerspective(full, translate @ transform, (SIZE+2*pad,) * 2,
+                                  borderMode=cv.BORDER_REPLICATE)
+        if diagnostics is not None:
+            diagnostics["attempts"][-1]["checked"] += 1
+        curve = recover_crease(gray, pad)
+        if curve is not None:
+            if diagnostics is not None:
+                diagnostics.update(curved=True, selected=f"crease {curve.rows}x{curve.cols}")
             return _build_grid(full, corners, transform, None, curve.rows, curve.cols, True, curve)
     return None

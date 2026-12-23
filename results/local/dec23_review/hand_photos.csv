@@ -1,0 +1,11 @@
+﻿file,size,detected,cells,correct,present,exact,tentative,wrong,missed,reader,detection,ms
+20261223_223848_697641.png,8,1,64,62,5,4,0,0,CAMERA,blurred,local@640 8x8,67.49
+20261223_224039_939092.png,8,1,64,63,5,4,0,0,LEVEL,components,local@1280 8x8,48.16
+20261223_224126_607946.png,8,1,64,63,5,4,0,0,CAMERA,components,broken@640 8x8,52.84
+20261223_224141_282954.png,8,1,64,62,5,4,0,0,CAMERA,components,broken@640 8x8,52.49
+20261223_224149_088021.png,8,1,64,63,5,4,0,0,CAMERA,components,broken@640 8x8,53.24
+20261223_224417_779041.png,16,1,256,207,8,4,1,0,BRIDGE LANTERN NOVA,gray,inner 16x16,420.45
+20261223_225538_983678.png,8,1,64,63,5,4,0,0,CAMERA,components,contrast@640 8x8,76.27
+20261223_225644_061516.png,8,1,64,52,5,4,0,0,CAMERA,gray,faint 8x8,114.12
+20261223_225649_773405.png,8,1,64,52,5,4,0,0,CAMERA,gray,faint 8x8,107.81
+20261223_225704_793032.png,8,1,64,59,5,4,0,0,LEVEL,components,broken@640 8x8,79.28

@@ -43,12 +43,20 @@ class Solution:
                                       (np.arange(rows)+.5)*height/rows), axis=-1)
         return cv.perspectiveTransform(np.float32(points), self.inverse)
 
+    @cached_property
+    def curve_padding(self):
+        cells_x, cells_y = self.grid.padding_cells
+        width, height = self.grid.gray.shape[::-1]
+        return round(cells_x*width/self.grid.cols), round(cells_y*height/self.grid.rows)
+
     def _layer(self, focus):
         centers = None
         size = self.plane_size()
         if self.grid.curve is not None:
-            centers = np.rot90(self.grid.curve.centers, self.turns)
-            size = self.grid.gray.shape[::-1]
+            px, py = self.curve_padding
+            centers = np.rot90(self.grid.curve.centers, self.turns) + (px, py)
+            width, height = self.grid.gray.shape[::-1]
+            size = width+2*px, height+2*py
         return make_layer(self.board, self.matches, focus, plane_size=size,
                           centers=centers, uncertain=self.uncertain)
 
@@ -56,16 +64,24 @@ class Solution:
     def layer(self):
         return self._layer(None)
 
-    def render(self, frame, focus=None, *, motion=None, hidden=None, occlusion=None):
-        inverse = self.grid.inverse if self.grid.curve is not None else self.inverse
+    def render(self, frame, focus=None, *, motion=None, hidden=None, occlusion=None, mask_motion=None):
+        inverse = self.inverse
+        if self.grid.curve is not None:
+            px, py = self.curve_padding
+            inverse = self.grid.inverse @ np.float64([[1, 0, -px], [0, 1, -py], [0, 0, 1]])
+            if hidden is not None:
+                xpad, ypad = self.grid.padding_cells
+                hidden = np.pad(hidden, ((ypad, ypad), (xpad, xpad)))
+        else:
+            if hidden is not None:
+                hidden = np.rot90(hidden, self.turns)
+            if occlusion is not None:
+                occlusion = np.rot90(occlusion, self.turns)
+        mask_inverse = mask_motion @ inverse if mask_motion is not None else None
         if motion is not None:
             inverse = motion @ inverse
-        if hidden is not None and self.grid.curve is None:
-            hidden = np.rot90(hidden, self.turns)
-        if occlusion is not None and self.grid.curve is None:
-            occlusion = np.rot90(occlusion, self.turns)
         ink = self.layer if focus is None else self._layer(focus)
-        return apply_layer(frame, ink, inverse, hidden, occlusion=occlusion)
+        return apply_layer(frame, ink, inverse, hidden, occlusion=occlusion, mask_inverse=mask_inverse)
 
 
 def solve(frame, words, timings=None, *, diagnostics=None):

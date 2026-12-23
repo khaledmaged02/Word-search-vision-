@@ -40,6 +40,36 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(vote(a,b,c), a)
         self.assertEqual(vote(a,reading("?"),reading("?")), a)
 
+    def test_oblique_finger_edge_is_smooth_at_camera_resolution(self):
+        from ar_wordsearch.t5_overlay.draw import _edge_alpha
+        y, x = np.indices((160, 260))
+        boundary = 39.5 + .27*x
+        hand = y > boundary
+        frame = np.where(hand[..., None], np.uint8([88, 135, 188]), np.uint8([182, 181, 178]))
+        coarse = cv.resize(np.uint8(hand)*255, (65, 40), interpolation=cv.INTER_NEAREST)
+        alpha = _edge_alpha(frame, cv.resize(coarse, (260, 160)))
+        # Integrated coverage measures edge position with subpixel precision.
+        offset = 160 - alpha.sum(axis=0) - boundary[0] - .5
+        self.assertLess(offset[12:-12].std(), .35)
+        self.assertGreater(alpha[y > boundary+4].min(), .98)
+        self.assertLess(alpha[y < boundary-4].max(), .02)
+
+    def test_shifted_letters_and_dark_pen(self):
+        from ar_wordsearch.t4_tracking.occlusion import appearance, foreground_mask
+        paper = sheet(self.board)[124:924, 72:872]
+        raw = cv.resize(paper, (192, 192), interpolation=cv.INTER_AREA)
+        reference = appearance(raw)
+        for shift in (1, 2, 3):
+            moved = cv.warpAffine(raw, np.float32([[1, 0, shift], [0, 1, 1]]),
+                                  (192, 192), borderMode=cv.BORDER_REPLICATE)
+            self.assertIsNone(foreground_mask(reference, moved))
+        covered = raw.copy()
+        cv.line(covered, (0, 10), (130, 10), (32, 32, 32), 6)
+        mask = foreground_mask(reference, covered)
+        self.assertIsNotNone(mask)
+        self.assertTrue(mask[10, 5:125].all())
+        self.assertIsNone(foreground_mask(reference, raw, mask))
+
     def test_blur_and_static_tracking(self):
         grid = detect(self.frame)
         self.assertTrue(sharp_enough(grid.gray, 8, 8))
@@ -69,6 +99,46 @@ class LiveTests(unittest.TestCase):
         self.assertEqual(self.live.state, "TRACK")
         self.assertEqual(self.live.solution.board, replacement)
         self.assertGreaterEqual(self.live.detections, 2)
+
+    def test_finger_present_at_lock_triggers_one_read_after_uncovering(self):
+        page = sheet(self.board)
+        cv.line(page, (420, 860), (430, 690), (85, 130, 189), 72)
+        covered = simulate(page)
+        for _ in range(6):
+            self.step(covered)
+        self.assertEqual(self.live.state, "TRACK")
+        self.assertFalse(self.live.solution.matches["LEVEL"])
+        for _ in range(12):
+            self.step(self.frame)
+            self.assertTrue(self.live.solution.matches["PIXEL"])
+        self.assertTrue(self.live.solution.matches["CODE"])
+        self.assertTrue(self.live.solution.matches["LEVEL"])
+        self.assertEqual(self.live.read_count, 2)
+        self.assertEqual(self.live.detections, 1)
+
+    def test_moving_fingers_keep_visible_paths(self):
+        for _ in range(5):
+            self.step(self.frame)
+        initial = self.live.solution
+        for index in range(32):
+            translation = np.float32([[1, 0, 12*np.sin(index*.18)],
+                                      [0, 1, 7*np.sin(index*.25)]])
+            frame = cv.warpAffine(self.frame, translation, (1280, 720))
+            hand = np.zeros(frame.shape[:2], np.uint8)
+            x = 620 + int(174*np.sin(index*.2))
+            for shift in (-1, 0, 1):
+                start = x+58*shift, 700
+                end = x+58*shift+35, 315+42*abs(shift)
+                cv.line(hand, start, end, 255, 40)
+            alpha = cv.blur(hand, (9, 1)).astype(np.float32)[:, :, None]/255.
+            covered = np.uint8(frame*(1-alpha) + np.float32([94, 128, 169])*alpha)
+            output = self.step(covered)
+            self.assertEqual(self.live.state, "TRACK")
+            self.assertIs(self.live.solution, initial)
+            core = cv.erode(hand, np.ones((13, 13), np.uint8)) > 0
+            difference = cv.absdiff(output, covered).max(axis=2)
+            self.assertFalse((difference[core] > 4).any())
+            self.assertGreater(np.count_nonzero(difference > 4), 1000)
 
     def test_occlusion_and_reappearance(self):
         for _ in range(5):

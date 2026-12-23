@@ -1,0 +1,122 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>دليل حلّ شبكة الكلمات</title>
+<style>body{margin:auto;max-width:960px;padding:2rem;background:#f4f7fa;color:#17354a;font:17px/1.85 Tahoma,Arial}nav{display:flex;flex-wrap:wrap;gap:1em}a{color:#006960}section{background:white;padding:1.4em 2em;margin:1.3em 0;border-radius:12px}h1,h2,h3{line-height:1.45}h2{color:#006960}code,kbd,pre{direction:ltr;unicode-bidi:isolate;background:#edf2f5;padding:3px 6px;font:15px/1.6 Consolas,monospace}pre{overflow:auto;padding:1em}table{width:100%;border-collapse:collapse}td,th{border-bottom:1px solid #dae4e9;text-align:right;vertical-align:top;padding:.55em}th{background:#e3f4ee}td:first-child{font-weight:bold}article{display:grid;grid-template-columns:1fr 1fr;gap:1em}textarea{width:100%;box-sizing:border-box;font:18px/1.4 Consolas,monospace;padding:10px;direction:ltr}button{font:inherit;background:#006960;color:white;border:none;padding:.35em 1em;margin:.4em;cursor:pointer}#paper{text-align:center;direction:ltr}#board{display:grid;max-width:600px;margin:1em auto;border:3px solid #111;color:black;font:bold 20px Arial}#board span{display:grid;place-items:center;aspect-ratio:1}#status{color:#962e23}@media(max-width:650px){body{padding:6px}section{padding:.75em}article{display:block}code{overflow-wrap:anywhere}}@media print{body{background:white;padding:0}nav,button{display:none}body.sheet>*:not(#paper){display:none}body.sheet #paper{display:block;padding:0}#board{max-width:165mm}tr{break-inside:avoid}}</style>
+<h1>دليل تشغيل شبكة الكلمات وفهم الكود</h1>
+<nav><a href="Grids.pdf">طباعة الشبكات الأربع</a><a href="#run">التشغيل</a><a href="#new">إنشاء شبكة</a><a href="#keys">المفاتيح</a><a href="#code">خارطة الكود</a><a href="#check">فحص المتطلبات</a></nav>
+<section id="run"><h2>أول تجربة بالكاميرا</h2>
+افتح <code>Run.cmd</code> واضغط 1. اطبع صفحة من <a href="Grids.pdf">ملف الشبكات</a> مع كامل الإطار الأسود. اعرضها بوضوح حتى تظهر TRACK. جرّب إصبعًا فوق خط، وراقب بقاء الخطوط الأخرى. في ورقة 8×8 يظهر ROBOT بالرمادي لأنه غائب عن الشبكة.
+<table><tr><th>الخيار</th><th>وظيفته والنتيجة المتوقعة</th></tr>
+<tr><td>1</td><td>كاميرا الأمثلة الأربعة. يختار البرنامج قائمة الكلمات بحسب الأبعاد المكتشفة. بعد الخروج يفحص اللقطات المحفوظة بمفتاح S.</td></tr>
+<tr><td>2</td><td>كاميرا ورقتك مع <code>words.txt</code> في المجلد الأساسي. الأفضل سحب ملف الكلمات المخصص فوق Run.cmd لتبقى كلمات المثال الأصلي متاحة.</td></tr>
+<tr><td>3</td><td>حل صورة <code>example/scene.png</code> وفتح <code>solution.png</code> في مجلد المشروع. التشغيل التالي يكتب فوق النتيجة.</td></tr>
+<tr><td>4</td><td>البحث النصي على <code>example/grid.txt</code> مع طباعة الاتجاه والبداية والنهاية. جرّبه لفهم البحث بمعزل عن الكاميرا.</td></tr>
+<tr><td>5</td><td>تحليل أحدث جلسة صور للأمثلة. نتائج الدقة في <code>results/t1/local_photos.csv</code>. صور S تحفظ المشهد الخام، ولتوثيق الخط المرسوم استخدم لقطة شاشة.</td></tr>
+<tr><td>6</td><td>تجارب الضجيج والظل وضبابية الحركة. قارن الدقة والزمن في <code>results/t1/summary.csv</code>.</td></tr>
+<tr><td>7</td><td>فحص الصور الأصلية للأمثلة الأربعة ومقارنة الحروف بمرجعها. يعتمد على وجود ملفات الصور محليًا.</td></tr>
+<tr><td>8</td><td>يفتح قائمة التشخيص المبينة أدناه.</td></tr>
+<tr><td>9</td><td>اختبارات الوحدة. تعني OK نجاح الاختبارات المنفذة، وskipped يعني أن بعض الاختبارات الخاصة تحتاج مسارات صور محلية.</td></tr>
+<tr><td>G / H / 0</td><td>فتح ملف الشبكات، فتح هذا الدليل، الخروج.</td></tr></table>
+<h3>داخل الخيار 8</h3><ol><li>التقاط عينة الكاميرا بالشبكة والكلمات الافتراضية.</li><li>عرض مراحل معالجة صورة المثال.</li><li>تشخيص الكاميرا الحية بكلمات الملف الأساسي.</li><li>اختبارات الصور الأصلية والهندسة والفيديو. يحتاج مجلد صور 18 كانون الأول المحدد في validation/session.csv.</li><li>تجربة 16×16 مع ميل وحركة وأصابع.</li><li>اختبار الطيّ والظل وحدود الأصابع. افتح <code>results/local/plan_checks/light.csv</code> وملف bend.csv. الصفر يرجع للقائمة الرئيسية.</li></ol></section>
+<section id="new"><h2>شبكة جديدة وكلماتها</h2>
+<p>إذا كانت الورقة مطبوعة أصلًا، يكفي ملف الكلمات. اكتب كل كلمة بسطر مستقل، من 5 إلى 10 كلمات إنكليزية، واحفظه بصيغة TXT ثم اسحبه فوق Run.cmd. حتى لو كان قياسها 8×8، استعمل ملفها الخاص. إذا كانت الشبكة من تصميمك، عدّل المثال هنا.</p>
+<article><label>الحروف، سطر لكل صف<textarea id="letters" rows="9">OPENCVQK
+ABIDFGHT
+MNOXQRSA
+ABCDERFR
+JHFIKLME
+NQPSTUVM
+XEDOCGHA
+LEVELKBC</textarea></label><label>الكلمات المطلوبة<textarea id="terms" rows="9">OPENCV
+PIXEL
+CAMERA
+CODE
+LEVEL
+ROBOT</textarea></label></article>
+<p>لتغيير خلية اكتب حرفًا مكان حرفها. لإضافة عمود أضف حرفًا لكل صف، ولإضافة صف اكتبه بنفس طول الباقي. الأبعاد المسموحة 8 إلى 16 في كل اتجاه. الطباعة تضع الكلمات كما كتبتها، ويمكن أن تتضمّن كلمة غائبة.</p>
+<button onclick="preview()">معاينة</button><button onclick="printSheet()">طباعة الشبكة</button><button onclick="saveText(1)">حفظ الكلمات</button><button onclick="saveText(0)">حفظ مصفوفة الحروف</button><p id="status" role="status"></p>
+<p>للتجربة النصية ضع الملفين المحفوظين في مجلد المشروع. من الطرفية داخل المجلد شغّل الأمر الأول. الأمر الثاني يشغّل الكاميرا، والثالث يحل صورة، والرابع يشغّل فيديو. بدّل أسماء الملفات حسب الحاجة.</p>
+<pre>python -m ar_wordsearch --grid my_grid.txt --words my_words.txt
+python -m ar_wordsearch --source 0 --words my_words.txt
+python -m ar_wordsearch --photo photo.png --words my_words.txt --output answer.png
+python -m ar_wordsearch --source clip.mp4 --words my_words.txt</pre>
+<p>لاختبار دقة الحروف مع مرجع معروف، ضع الصور الخام في مجلد photos ثم شغّل</p><pre>python -m ar_wordsearch.t1_input.check_photos --folder photos --grid my_grid.txt --words my_words.txt --output my_results.csv</pre></section>
+<section id="paper" hidden><h2>WORD SEARCH</h2><div id="board"></div><p id="list"></p></section>
+<section id="keys"><h2>المفاتيح داخل نافذة الكاميرا</h2>
+<p>انقر داخل النافذة واختر لوحة مفاتيح إنكليزية.</p>
+<table><tr><th>المفتاح</th><th>متى تستخدمه</th></tr>
+<tr><td>P</td><td>إيقاف العرض أو استئنافه. الاستئناف يبدأ كشفًا جديدًا.</td></tr>
+<tr><td>R</td><td>حل الإطار الحالي كصورة ثابتة. اضغط P للعودة للفيديو.</td></tr>
+<tr><td>S</td><td>حفظ الإطار الخام في snapshots. احفظ صورًا بتغييرات في الميل والمسافة والإضاءة.</td></tr>
+<tr><td>T / X</td><td>تشغيل التتبّع أو إيقافه، وإعادة ضبط الحالة عند تبديل الورقة.</td></tr>
+<tr><td>D / M</td><td>عرض مراحل المعالجة، وعكس الصورة إذا كانت الحروف مقلوبة كالمِرآة. خيار التشغيل المقابل <code>--mirror</code>.</td></tr>
+<tr><td>V</td><td>بدء قياس الأداء أثناء العرض الحي، ثم V لإنهائه. ستجد frames.csv وsummary.csv في results/local/live_*. القياس يحفظ أرقامًا فقط. استخدم مسجّل الشاشة لفيديو التسليم.</td></tr>
+<tr><td>N / Q</td><td>الصورة التالية في وضع المجلد، والخروج. يعمل Esc للخروج أيضًا.</td></tr></table>
+<p>إذا كانت اليد تغطي كلمة عند بدء التشغيل، ارفعها وثبّت الورقة حتى يعيد البرنامج قراءة المنطقة المكشوفة. عند استمرار نقص كلمة اضغط X والورقة مكشوفة. إذا استمر SEARCH أظهر الزوايا الأربع وقرّب الورقة. في LOCK ثبّتها حتى يزول التشويش. في READ اترك الحروف مكشوفة. في TRACK غطِّ جزءًا منها وحرّكها. تعني LOST أن التتبّع فقد موضعها وسيبحث مجددًا. النقاط وعلامة ? تعني مسارًا غير مؤكد، والشرطة قبل الكلمة تعني غياب تطابق مقبول.</p></section><section id="code"><h2>خارطة الكود من الكاميرا حتى الخط الملوّن</h2>
+<p>كل المسارات التالية ضمن <code>ar_wordsearch</code>. ابدأ بالمثال النصي ثم الصورة، وانتقل للفيديو بعدما تفهم حل إطار واحد.</p>
+<h3>١. تتبّع كلمة واحدة</h3>
+<p>افتح <code>contracts.py</code> لفهم Board وMatch وCell ثم <code>t2_grid/__init__.py</code>. يبدأ ترقيم الصف والعمود من صفر. للدخول من P في (0,1) باتجاه SE نزيد الصف والعمود معًا. نزور I في (1,2)، ثم X في (2,3)، ثم E في (3,4)، ثم L في (4,5). اقرأ <code>find_exact</code> و<code>_follow</code> في <code>t3_words/search.py</code>. عكس المسار لن يكرّر نتيجة LEVEL. جرّب الخيار 4.</p>
+<h3>٢. من صورة واحدة إلى خلايا</h3>
+<table><tr><th>افتح بالترتيب</th><th>راقب المدخل والمخرج</th></tr>
+<tr><td>__main__.py وstill.py</td><td>يختار main وضع التشغيل. تتلقى solve الصورة والكلمات ثم تجمع الشبكة والقراءة والمطابقات في Solution. ضع نقطة توقّف بعد detect وتحقق من rows وcols.</td></tr>
+<tr><td>t1_input/preprocess.py</td><td>prepare يصغّر نسخة الكشف ويعيد معامل التحويل. نعالج الإضاءة المحلية ونحتفظ بالصورة الأصلية للقراءة. قارن مخرجات D مع الخيار 6.</td></tr>
+<tr><td>t2_grid/candidates.py وdetect.py</td><td>حدود الصورة تتحول إلى رباعيات محدبة. يفحص البرنامج انتظام الحبر أفقيًا وعموديًا داخل كل مرشح، ويعيد None إذا فشل التحقق. forward ينقل من الكاميرا إلى الورقة، وinverse يعيد إلى الكاميرا.</td></tr>
+<tr><td>t2_grid/curvature.py</td><td>عند الانحناء تتغير مواقع الحروف عن التوزيع المنتظم. يقدّر الكود انزياح المراكز من مكوّنات الحبر ويفحص انتظام كل صف وعمود. يستعمل rectify هذه الإزاحات لإعادة أخذ العيّنات.</td></tr>
+<tr><td>t3_words/reader.py وprint_match.py</td><td>يعزل isolate الحرف داخل 32×32. تقارن component_scores القوالب بأربعة خطوط. يحتفظ ranked_readings بأفضل ثلاثة احتمالات. راقب الدرجات عند التباس D وO. يعيد print_match المقارنة بشدات الرمادي عند ضعف الفصل.</td></tr>
+<tr><td>still.py وt3_words/uncertain.py</td><td>تفحص _solve_grid أربع دورانات، وتفضّل العدد الأعلى من الكلمات الدقيقة. عند انخفاض الثقة تفحص البدائل المتقاربة وتعرض مسار الشك بنقاط. تأكد أن ROBOT الغائبة لم تتحول إلى نتيجة مؤكدة.</td></tr></table>
+<h3>٣. من إطار إلى فيديو</h3>
+<p>يتولى <code>t1_input/source.py</code> جلب أحدث إطار، ويستدعي <code>preview.py</code> الدالة <code>LiveSolver.update</code> في <code>t4_tracking/live.py</code>. تتبع المتغيرات state وdetections وread_count وhidden. يبدأ الكشف في SEARCH، ويُربط الإطار المرجعي في LOCK، ثم تجمع READ ثلاث مشاهدات واضحة للتصويت. يعيد TRACK استخدام النتيجة، وعند تعذر التحقق تنتقل الحالة إلى LOST ثم SEARCH.</p>
+<p>يتحقق <code>tracker.py</code> من النقاط ذهابًا وإيابًا ويستبعد القيم الشاذة باستخدام RANSAC. يفحص <code>occlusion.py</code> لون الورق وبقاء الحبر لصنع قناع اليد. يفرّق <code>t5_overlay/draw.py</code> بين موضع الخط المهدّأ وموضع الحجب في الإطار الحالي. جرّب تحريك الإصبع بسرعة ثم رفعه. راقب الفرق بين اختفاء جزء من الخط تحت الإصبع واختفاء كل الخطوط عند فقدان التتبّع.</p>
+<h3>٤. عند حدوث خطأ</h3>
+<p>إذا ظهر عدد خلايا غلط راجع detect ونتائج الخيار 7. إذا العدد صحيح والحرف غلط افحص Reading ومصفوفة الالتباس. إذا ظهر الحل ثم اختفى راجع frames.csv عند انتقال TRACK إلى LOST. إذا بقي TRACK والتحديد مقصوص افتح foreground_mask ثم _edge_alpha. تقابل هذه الحالات اختبارات test_grid_camera.py وtest_still.py وtest_live.py في مجلد tests.</p></section>
+<section id="check"><h2>فحص المتطلبات والتسليم</h2>
+<p>تجد بيانات تجارب المرشحات في results/t1، وقياسات المراجعة الأخيرة في results/local/dec23_review. شغّل 9 ثم 8 واختَر التجربة المطلوبة. افحص وسيط السرعة عند 1280×720، والهدف 15 إطارًا بالثانية أو أكثر. خلال الثبات احسب عدد مرات الكشف الكامل مقسومًا على الإطارات، والحد 20%.</p>
+<p>للعرض النهائي سجّل الشاشة من دقيقتين لأربع دقائق متواصلة بكاميرا حية. أظهر الورقة كاملة، ثم غيّر الميل والمسافة والإضاءة، ومرّر يدًا فوق ربع الشبكة بعد ظهور الحل، ثم بدّل الورقة. احفظ نحو عشر صور متنوّعة وملفات CSV، وأرفق التقرير بعد تأكيد مساهمة كل عضو وملف AI_LOG.md. تمرّن على شرح مسار كلمة من الخلية حتى الإسقاط.</p></section>
+<script>
+const byId = id => document.getElementById(id);
+function lines(id) {
+  return byId(id).value.trim().toUpperCase().split(/\r?\n/).map(row => row.trim()).filter(Boolean);
+}
+function preview() {
+  const grid = lines('letters').map(row => row.replace(/\s/g,''));
+  const words = lines('terms');
+  const columns = grid[0]?.length || 0;
+  byId('paper').hidden = true;
+  if (grid.length < 8 || grid.length > 16 || columns < 8 || columns > 16 ||
+      grid.some(row => row.length !== columns || !/^[A-Z]+$/.test(row))) {
+    byId('status').textContent = 'تحقق من تساوي الصفوف واستخدم حروف A–Z فقط، من 8 إلى 16 في كل اتجاه.';
+    return;
+  }
+  if (words.length < 5 || words.length > 10 || words.some(word => !/^[A-Z]+$/.test(word))) {
+    byId('status').textContent = 'أدخل 5 إلى 10 كلمات إنكليزية، كل كلمة بسطر.';
+    return;
+  }
+  const board = byId('board');
+  board.style.gridTemplateColumns = 'repeat('+columns+',1fr)';
+  board.style.fontSize = Math.floor(315 / Math.max(columns,grid.length))+'px';
+  board.style.maxWidth = Math.min(600,600*columns/grid.length)+'px';
+  board.replaceChildren();
+  for(const ch of grid.join('')) {
+    const cell = document.createElement('span');
+    cell.textContent = ch;
+    board.append(cell);
+  }
+  byId('list').textContent = words.join('   •   ');
+  byId('status').textContent = 'جاهزة للمعاينة أسفل هذا القسم. الأبعاد '+grid.length+' × '+columns;
+  byId('paper').hidden = false;
+  return [grid,words];
+}
+function saveText(index) {
+  const data = preview();
+  if (!data) return;
+  const link = document.createElement('a');
+  link.download = index ? 'my_words.txt' : 'my_grid.txt';
+  link.href = URL.createObjectURL(new Blob([data[index].join('\n')+'\n'],{type:'text/plain'}));
+  link.click();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+function printSheet() {
+  if (!preview()) return;
+  document.body.classList.add('sheet');
+  window.print();
+}
+window.addEventListener('afterprint',()=>document.body.classList.remove('sheet'));
+</script></html>

@@ -13,19 +13,38 @@ class GridTracker:
         cv.fillConvexPoly(mask, np.rint(self.corners).astype(np.int32), 255)
         self.points = cv.goodFeaturesToTrack(gray, 160, .01, 4, mask=mask)
         self.anchors = self.points
+        self.initial_points = self.points
+        self.initial_gray = gray
+        self.refresh_delay = 0
         self.previous = gray
         self.error = 0.
         self.smoothed = self.corners.copy()
         self.displacement = 0.
+        self.raw_motion = np.eye(3)
+
+    @staticmethod
+    def _normalize(gray):
+        light = np.maximum(cv.blur(gray, (19, 19)), 24)
+        return cv.divide(gray, light, scale=145)
 
     def advance(self, gray):
         """Return the mapping from the solved frame, or None after losing lock."""
         if gray.shape != self.previous.shape or self.points is None or len(self.points) < 12:
             return None
-        points, forward, _ = cv.calcOpticalFlowPyrLK(self.previous, gray, self.points, None)
+        old = self.previous
+        motion = self._advance(gray, old, gray)
+        if motion is not None:
+            return motion
+        # Local illumination normalization can recover LK after a cast shadow.
+        if cv.mean(cv.absdiff(old, gray))[0] > 6.:
+            return self._advance(gray, self._normalize(old), self._normalize(gray))
+        return None
+
+    def _advance(self, gray, previous, current):
+        points, forward, _ = cv.calcOpticalFlowPyrLK(previous, current, self.points, None)
         if points is None:
             return None
-        back, backward, _ = cv.calcOpticalFlowPyrLK(gray, self.previous, points, None)
+        back, backward, _ = cv.calcOpticalFlowPyrLK(current, previous, points, None)
         if back is None:
             return None
         stable = (forward.ravel() == 1) & (backward.ravel() == 1)
@@ -38,7 +57,9 @@ class GridTracker:
             return None
         inliers = mask.ravel().astype(bool)
         anchors, points = anchors[inliers], points[inliers]
-        if len(points) < 12 or inliers.mean() < .65:
+        # A moving hand can supply a second motion. Require strong spatial
+        # support and a low residual even when some features follow the hand.
+        if len(points) < 12 or inliers.mean() < (.52 if len(points) >= 40 else .65):
             return None
         if cv.contourArea(cv.convexHull(anchors)) < .18 * self.area:
             return None
@@ -53,6 +74,21 @@ class GridTracker:
         if (not cv.isContourConvex(corners) or not .36 < area / self.area < 2.75
                 or outside.any()):
             return None
+        # Restore original corners as the hand moves away. Match each
+        # candidate to its initial patch, starting from the current pose.
+        self.refresh_delay = max(0, self.refresh_delay-1)
+        if len(points) < .60*len(self.initial_points) and not self.refresh_delay:
+            self.refresh_delay = 8
+            guess = cv.perspectiveTransform(self.initial_points, motion)
+            restored, status, errors = cv.calcOpticalFlowPyrLK(
+                self.initial_gray, gray, self.initial_points, guess.copy(),
+                flags=cv.OPTFLOW_USE_INITIAL_FLOW, maxLevel=1)
+            if restored is not None:
+                distance = np.linalg.norm((restored-guess).reshape(-1, 2), axis=1)
+                good = (status.ravel() != 0) & (distance < 1.25) & (errors.ravel() < 16)
+                if good.sum() > len(points):
+                    anchors, points = self.initial_points[good], restored[good]
+        self.raw_motion = self.scale @ motion @ self.unscale
         self.anchors, self.points, self.previous = anchors, points, gray
         self.displacement = float(np.linalg.norm(corners-self.smoothed, axis=1).max())
         # Damp subpixel jitter, follow larger intentional movement immediately.

@@ -99,3 +99,10 @@
 | T5 | اعتمد القص على اختلاف لون ومظهر البكسلات بعد محاذاة الورقة وتعويض تغير الإضاءة، واقتصر مزج الألوان على مستطيل الورقة | استُبدل إخفاء خلية كاملة عند حجب جزء منها. لم تُستخدم نماذج جاهزة للتعرّف على اليد |
 
 أُدمجت أوامر ويندوز في Run.cmd وحُفظت الصور الأصلية محليًا. تقارير القياس في results/local تفصل بين إعادة إنتاج اللقطات الحقيقية وملف 16×16 المحاكى. اختبار تواتر العرض على الكاميرا نفسها يحتاج ورقة أمام الجهاز ويمكن تسجيل أوقاته بمفتاح V.
+
+## 2026-12-23 - Latest local review
+
+- T2: Added an inner-border fallback, still validated on the visible ink lattice. Correct dimensions in all ten latest saved photos, including the 16x16 frame with a finger crossing its border.
+- T3: Precompute template banks and narrow the offset search only on aligned voting frames. Retain full orientation and offset checks in the first frame.
+- T4 and T5: Reacquire tracking points from the reference, retry reading after an initial obstruction clears, and project the feathered occlusion mask using current pose separately from the smoothed word layer.
+- Report: 68 local tests passed. Added printable grids, the usage and code guide, and a draft report. The demo recording and confirmed individual contributions are pending.

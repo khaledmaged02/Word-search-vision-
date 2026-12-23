@@ -82,7 +82,7 @@ def printed_templates(side, compressed=None):
     return patch, unit_vectors(tiles)
 
 
-def _patch_scores(ink, rows, cols, side, compressed=None):
+def _patch_scores(ink, rows, cols, side, compressed=None, *, aligned=False):
     """NCC over offsets up to three pixels, always within the cell."""
     patch, bank = printed_templates(side, compressed)
     small = cv.resize(ink, (cols*side, rows*side), interpolation=cv.INTER_AREA)
@@ -91,6 +91,11 @@ def _patch_scores(ink, rows, cols, side, compressed=None):
         # Keep the better-resolved letters near the center and bound memory.
         cells = cells[:, :, 2:-2, 2:-2]
     windows = np.lib.stride_tricks.sliding_window_view(cells, (patch, patch), axis=(2, 3))
+    if aligned:
+        # Once orientation and scale are fixed, resample the central nine
+        # offsets on each voting frame. Keep all offsets for the first read.
+        y, x = windows.shape[2]//2, windows.shape[3]//2
+        windows = windows[:, :, y-1:y+2, x-1:x+2]
     vectors = unit_vectors(windows.reshape(-1, patch, patch))
     scores = (vectors @ bank.T).reshape(rows*cols, -1, len(bank)//26, 26)
     return scores.max(axis=1)
@@ -105,7 +110,7 @@ def compressed_axis(corners, rows, cols):
     return None
 
 
-def print_scores(original, corrected, rows, cols, corners):
+def print_scores(original, corrected, rows, cols, corners, *, aligned=False):
     """Use stroke intensity when binarization fragments faint print.
 
     Combine two background estimates at each template scale, so a single
@@ -118,27 +123,27 @@ def print_scores(original, corrected, rows, cols, corners):
         # eroding the few surviving pixels on the shorter axis.
         window = round(.6 * pitch) | 1
         ink = cv.subtract(cv.blur(original, (window, window)), original)
-        return _patch_scores(ink, rows, cols, 32, compressed).max(axis=1)
+        return _patch_scores(ink, rows, cols, 32, compressed, aligned=aligned).max(axis=1)
     size = max(3, int(pitch*.45) | 1)
     kernel = cv.getStructuringElement(cv.MORPH_RECT, (size, size))
     local = cv.morphologyEx(original, cv.MORPH_BLACKHAT, kernel)
     # Estimate sensor pixels per cell before the perspective enlargement.
     side = 32 if cv.contourArea(corners) >= rows * cols * 32**2 else 20
-    first = _patch_scores(255 - corrected, rows, cols, side)
-    second = _patch_scores(local, rows, cols, side)
+    first = _patch_scores(255 - corrected, rows, cols, side, aligned=aligned)
+    second = _patch_scores(local, rows, cols, side, aligned=aligned)
     return ((first + second) * .5).max(axis=1)
 
 
-def dense_print_scores(original, rows, cols):
+def dense_print_scores(original, rows, cols, *, aligned=False):
     """Keep more detail when a dense grid shrinks the strokes in each cell."""
     pitch = min(original.shape[0] / rows, original.shape[1] / cols)
     size = max(3, int(pitch*.45) | 1)
     kernel = cv.getStructuringElement(cv.MORPH_RECT, (size, size))
     ink = cv.morphologyEx(original, cv.MORPH_BLACKHAT, kernel)
-    return _patch_scores(ink, rows, cols, 32).max(axis=1)
+    return _patch_scores(ink, rows, cols, 32, aligned=aligned).max(axis=1)
 
 
-def recentered_scores(original, rows, cols):
+def recentered_scores(original, rows, cols, *, aligned=False):
     """Match grayscale strokes after rejecting off-center border fragments."""
     height, width = original.shape[0] // rows, original.shape[1] // cols
     size = int(min(height, width) * .42) | 1
@@ -177,7 +182,7 @@ def recentered_scores(original, rows, cols):
                                          (width, height))
     tiles = extract_tiles(255-centered, rows, cols)
     soft = component_scores(tiles, blurred=True)
-    scores = _patch_scores(centered, rows, cols, 32).max(axis=1)
+    scores = _patch_scores(centered, rows, cols, 32, aligned=aligned).max(axis=1)
     # Use an independently binarized glyph to resolve near ties.
     indices = np.arange(len(scores))
     choices = soft.argmax(axis=1)

@@ -90,7 +90,10 @@ class GridCameraTests(unittest.TestCase):
         trace = {}
         self.assertIsNone(detect(cv.cvtColor(255-ink, cv.COLOR_GRAY2BGR), diagnostics=trace))
         self.assertIn("broken", [step["mask"] for step in trace["attempts"]])
-        self.assertEqual([step["mask"] for step in trace["attempts"][-2:]], ["contrast", "faint"])
+        attempted = [step["mask"] for step in trace["attempts"]]
+        self.assertLess(attempted.index("contrast"), attempted.index("faint"))
+        if "fold" in attempted:
+            self.assertLess(attempted.index("faint"), attempted.index("fold"))
 
     def test_mixed_session_and_explicit_vocabulary(self):
         boards, vocabulary = sample_lists()

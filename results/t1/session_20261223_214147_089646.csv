@@ -1,0 +1,2 @@
+﻿image,status,rows,cols,correct,total,accuracy_pct,words_found,uncertain,elapsed_ms
+20261223_215149_178015.png,read,8,8,61,64,95.31,OPENCV PIXEL CAMERA,,148.07
